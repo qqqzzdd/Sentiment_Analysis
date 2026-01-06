@@ -3,6 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 import pandas as pd
 import sqlite3
 from datetime import datetime
+from vector_store import FaissStore
+
+store = FaissStore()
 
 DB_PATH = "data/bond_yield.db"
 BOND_XLSX = "data/GovernmentBonds.xlsx"
@@ -81,3 +84,47 @@ def get_news(date: str = Query(...)):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/news/similar")
+def similar_news(news_id: int, top_k: int = 5):
+    # 1️⃣ 查原新闻正文
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+
+    cur.execute("SELECT content FROM news WHERE id=?", (news_id,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        return []
+
+    content = row[0]
+
+    # 2️⃣ 生成 embedding
+    query_emb = store.model.encode(
+        [content],
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+    ).astype("float32")
+
+    # 3️⃣ FAISS 相似搜索
+    results = store.search_by_vector(query_emb, top_k + 1)
+
+    out = []
+    for r in results:
+        nid = r["news_id"]
+        score = r["score"]
+
+        if nid == news_id:
+            continue  # 排除自己
+
+        cur.execute("SELECT title FROM news WHERE id=?", (nid,))
+        row = cur.fetchone()
+        if row:
+            out.append({"news_id": nid, "score": round(score, 3), "title": row[0]})
+
+        if len(out) >= top_k:
+            break
+
+    conn.close()
+    return out

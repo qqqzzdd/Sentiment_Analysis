@@ -3,14 +3,23 @@ from fastapi.middleware.cors import CORSMiddleware
 import pandas as pd
 import sqlite3
 from datetime import datetime
-from vector_store import FaissStore
+from backend.vector_store import FaissStore
+from pathlib import Path
+from backend.config import DB_PATH, BOND_XLSX
 
 store = FaissStore()
 
-DB_PATH = "data/bond_yield.db"
-BOND_XLSX = "data/GovernmentBonds.xlsx"
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+DATA_DIR = BASE_DIR / "data"
+
 
 app = FastAPI(title="Bond Yield Backend")
+
+
+# 运行命令
+# uvicorn backend:app --reload
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -128,3 +137,35 @@ def similar_news(news_id: int, top_k: int = 5):
 
     conn.close()
     return out
+
+
+@app.get("/api/news/{news_id}")
+def get_news_detail(news_id: int):
+    conn = get_db()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        SELECT
+            id,
+            title,
+            publish_time,
+            content
+        FROM news
+        WHERE id = ?
+        """,
+        (news_id,),
+    )
+
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return {}
+
+    return {
+        "id": row[0],
+        "title": row[1],
+        "publish_time": row[2],
+        "content": row[3],
+    }

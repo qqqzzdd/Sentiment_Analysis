@@ -3,14 +3,11 @@ import sqlite3
 import os
 import re
 from datetime import datetime
-
-from vector_store import FaissStore
+from backend.vector_store import FaissStore
+from pathlib import Path
+from backend.config import NEWS_PATH, ANALYSIS_PATH, DB_PATH
 
 # from analyzer import analyze_bond_yield  # 先不用
-
-NEWS_PATH = "data/news.jsonl"
-ANALYSIS_PATH = "data/analysis.jsonl"
-DB_PATH = "data/bond_yield.db"
 
 
 # ---------- 时间清洗 ----------
@@ -61,8 +58,47 @@ def init_db():
             title TEXT,
             publish_time TEXT,
             publish_date TEXT,
-            content TEXT
+            content TEXT,
+            source TEXT,
+            url TEXT,
+            hash TEXT
         )
+        """
+    )
+
+    # 因子表
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS factor (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT UNIQUE,          -- 如: USD_RESERVE_DECLINE
+            name TEXT,                 -- 中文名：美元储备地位下降
+            category TEXT,             -- 宏观 / 货币 / 风险偏好
+            description TEXT           -- 因子定义（给 LLM / 前端）
+        );
+        """
+    )
+
+    # 新闻和因子关联表
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS news_factor (
+            news_id INTEGER,
+            factor_id INTEGER,
+
+            -- 因子属性
+            direction TEXT,        -- positive / negative / neutral
+            intensity REAL,        -- 0 ~ 1
+            driver TEXT,           -- fact / opinion / forecast
+            evidence TEXT,         -- 关键证据句
+
+            model TEXT,            -- 哪个模型打的标签
+            created_at TEXT,
+
+            PRIMARY KEY (news_id, factor_id, model),
+            FOREIGN KEY (news_id) REFERENCES news(id),
+            FOREIGN KEY (factor_id) REFERENCES factor(id)
+        );
         """
     )
 
@@ -75,7 +111,9 @@ def init_db():
             horizon TEXT,
             reason TEXT,
             model TEXT,
-            created_at TEXT
+            created_at TEXT,
+
+            PRIMARY KEY (news_id, model)
         )
         """
     )

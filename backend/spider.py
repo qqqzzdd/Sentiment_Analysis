@@ -7,7 +7,10 @@ from selenium.webdriver.chrome.service import Service
 from webdriver_manager.chrome import ChromeDriverManager
 import os
 import json
-from vector_store import FaissStore
+from backend.vector_store import FaissStore
+from backend.config import DATA_DIR
+from pathlib import Path
+
 
 HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.cls.cn/"}
 DETAIL_URL = "https://www.cls.cn/detail/{}"
@@ -16,9 +19,13 @@ LIST_PAGE = "https://www.cls.cn/depth?id=1032"
 store = FaissStore()
 
 
-def save_news(data, path="data/news.jsonl"):
-    os.makedirs("data", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+def save_news(data, path: Path | None = None):
+    if path is None:
+        path = DATA_DIR / "news.jsonl"
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    with path.open("a", encoding="utf-8") as f:
         for item in data:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
@@ -26,7 +33,7 @@ def save_news(data, path="data/news.jsonl"):
 def get_all_detail_ids():
     options = webdriver.ChromeOptions()
     options.add_argument("--disable-blink-features=AutomationControlled")
-    options.add_argument("--headless")  # 可选，无头模式
+    options.add_argument("--headless")
 
     driver = webdriver.Chrome(
         service=Service(ChromeDriverManager().install()), options=options
@@ -36,18 +43,35 @@ def get_all_detail_ids():
     time.sleep(5)
 
     ids = set()
+    seen_hrefs = set()  # ⭐ DOM 级去重
 
-    for _ in range(200):  # 加载更多次数，可调整
+    import re
+
+    pattern = re.compile(r"/detail/(\d+)")
+
+    for i in range(20):
         links = driver.find_elements(By.CSS_SELECTOR, "a[href^='/detail/']")
+        print(f"第 {i} 轮 links 数量:", len(links))
+
+        new_count = 0
+
         for a in links:
             href = a.get_attribute("href")
-            if href and "/detail/" in href:
-                try:
-                    ids.add(int(href.split("/")[-1]))
-                except:
-                    pass
+            if not href or href in seen_hrefs:
+                continue  # ⭐ 直接跳过旧 link
 
-        # 滚动触发加载
+            seen_hrefs.add(href)
+
+            m = pattern.search(href)
+            if not m:
+                continue
+
+            ids.add(int(m.group(1)))
+            new_count += 1
+
+        print(f"新增 link: {new_count}, 当前唯一 id 数量: {len(ids)}")
+
+        # 滚动 + 加载更多
         driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
         time.sleep(2)
 
@@ -57,6 +81,10 @@ def get_all_detail_ids():
             time.sleep(2)
         except:
             pass
+
+        if new_count == 0:
+            print("没有新内容，提前结束")
+            break
 
     driver.quit()
     return list(ids)

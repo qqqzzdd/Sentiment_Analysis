@@ -3,10 +3,8 @@ import json
 import os
 import numpy as np
 from sentence_transformers import SentenceTransformer
-
-DATA_DIR = "data"
-INDEX_PATH = os.path.join(DATA_DIR, "faiss.index")
-ID_MAP_PATH = os.path.join(DATA_DIR, "id_map.json")
+from pathlib import Path
+from backend.config import INDEX_PATH, ID_MAP_PATH, DATA_DIR
 
 
 class FaissStore:
@@ -31,7 +29,7 @@ class FaissStore:
             return
 
         if os.path.exists(INDEX_PATH):
-            self.index = faiss.read_index(INDEX_PATH)
+            self.index = faiss.read_index(str(INDEX_PATH))
         else:
             self.index = faiss.IndexFlatIP(self.dim)
 

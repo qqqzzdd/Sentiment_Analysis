@@ -8,7 +8,6 @@ const chartEl = document.getElementById("chart") as HTMLCanvasElement;
 const newsListEl = document.getElementById("newsList") as HTMLDivElement;
 const newsContentEl = document.getElementById("newsContent") as HTMLDivElement;
 const similarEl = document.getElementById("similarNews") as HTMLDivElement;
-
 let chart: Chart | null = null;
 
 async function loadYields() {
@@ -26,9 +25,9 @@ async function loadYields() {
   if (chart) chart.destroy();
 
   chart = renderYieldChart(chartEl, type, data, (date) => {
-    loadNewsList(date, newsListEl, (id) =>
-      loadNewsDetail(id, newsContentEl, similarEl)
-    );
+    loadNewsList(date, newsListEl, (id) => {
+      loadNewsDetail(id, newsContentEl, similarEl);
+    });
   });
 }
 

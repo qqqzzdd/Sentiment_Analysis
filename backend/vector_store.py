@@ -24,7 +24,7 @@ class FaissStore:
             self.load()
 
     def load(self):
-        """加载 FAISS index 和 id_map（幂等）"""
+        """加载 FAI=SS index 和 id_map（幂等）"""
         if self.loaded:
             return
 

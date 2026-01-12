@@ -1,5 +1,5 @@
 import Chart from "chart.js/auto";
-import type { YieldPoint } from "./types";
+import type { YieldPoint, NewsYieldData } from "./types";
 
 export function renderYieldChart(
   el: HTMLCanvasElement,
@@ -19,6 +19,8 @@ export function renderYieldChart(
           label: `${type}期国债收益率`,
           data: values,
           pointRadius: 4,
+          borderColor: "rgb(75, 192, 192)",
+          backgroundColor: "rgba(75, 192, 192, 0.2)",
         },
       ],
     },
@@ -32,4 +34,118 @@ export function renderYieldChart(
       },
     },
   });
+}
+
+/**
+ * 渲染新闻收益率窗口图表
+ * 展示新闻发布前后的收益率走势，标注新闻发布日
+ */
+export function renderNewsYieldChart(
+  el: HTMLCanvasElement,
+  yieldData: NewsYieldData
+): Chart {
+  const labels = yieldData.data.map((d) => d.date);
+  const values = yieldData.data.map((d) => d.value);
+
+  // 找到新闻发布日的位置
+  const publishIndex = labels.findIndex(
+    (date) => date === yieldData.publish_date
+  );
+
+  // 构造数据集
+  const datasets: any[] = [
+    {
+      label: `${yieldData.period}期国债收益率`,
+      data: values,
+      pointRadius: 4,
+      borderColor: "rgb(75, 192, 192)",
+      backgroundColor: "rgba(75, 192, 192, 0.2)",
+      tension: 0.1,
+    },
+  ];
+
+  // 添加新闻发布日垂直线
+  if (publishIndex >= 0) {
+    datasets.push({
+      type: "line",
+      label: "新闻发布日",
+      data: new Array(labels.length)
+        .fill(null)
+        .map((_, i) => (i === publishIndex ? values[publishIndex] : null)),
+      pointRadius: 8,
+      pointBackgroundColor: "rgb(255, 99, 132)",
+      pointBorderColor: "rgb(255, 99, 132)",
+      borderColor: "rgb(255, 99, 132)",
+      borderWidth: 2,
+      borderDash: [5, 5],
+      showLine: false,
+    });
+  }
+
+  return new Chart(el, {
+    type: "line",
+    data: {
+      labels,
+      datasets,
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: true,
+          position: "top",
+        },
+        tooltip: {
+          callbacks: {
+            label: (context: any) => {
+              if (context.datasetIndex === 0) {
+                const value = context.parsed.y;
+                return `${context.dataset.label}: ${value.toFixed(2)}%`;
+              }
+              return "";
+            },
+          },
+        },
+      },
+      scales: {
+        y: {
+          title: {
+            display: true,
+            text: "收益率 (%)",
+          },
+        },
+        x: {
+          title: {
+            display: true,
+            text: "日期",
+          },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * 计算BP变化统计
+ */
+export function calculateBPStats(dailyChanges: number[]): {
+  total: number;
+  max: number;
+  min: number;
+  avg: number;
+} {
+  if (dailyChanges.length === 0) {
+    return { total: 0, max: 0, min: 0, avg: 0 };
+  }
+
+  // 转换为BP（基点，1% = 100 BP）
+  const changesBP = dailyChanges.map((c) => c * 100);
+
+  return {
+    total: changesBP.reduce((a, b) => a + b, 0),
+    max: Math.max(...changesBP),
+    min: Math.min(...changesBP),
+    avg: changesBP.reduce((a, b) => a + b, 0) / changesBP.length,
+  };
 }

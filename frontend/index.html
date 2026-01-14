@@ -125,6 +125,206 @@
         font-weight: bold;
         color: #333;
       }
+
+      /* 分析结果样式 */
+      .analysis-section {
+        background: #f0f7ff;
+        border-left: 4px solid #4a90e2;
+        padding: 12px 16px;
+        margin-bottom: 16px;
+        border-radius: 4px;
+      }
+
+      .analysis-section h4 {
+        margin: 0 0 10px 0;
+        font-size: 14px;
+        color: #333;
+      }
+
+      .analysis-content {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .analysis-item {
+        display: flex;
+        align-items: center;
+        font-size: 13px;
+      }
+
+      .analysis-label {
+        font-weight: 600;
+        color: #666;
+        margin-right: 8px;
+        min-width: 50px;
+      }
+
+      .analysis-value {
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      /* 方向标签颜色 */
+      .direction-看涨 {
+        background: #e8f5e9;
+        color: #2e7d32;
+      }
+
+      .direction-看跌 {
+        background: #ffebee;
+        color: #c62828;
+      }
+
+      .direction-中性 {
+        background: #f5f5f5;
+        color: #616161;
+      }
+
+      /* 期限标签颜色 */
+      .horizon-短期 {
+        background: #fff3e0;
+        color: #e65100;
+      }
+
+      .horizon-中期 {
+        background: #e3f2fd;
+        color: #1565c0;
+      }
+
+      .horizon-长期 {
+        background: #f3e5f5;
+        color: #6a1b9a;
+      }
+
+      .analysis-reason {
+        color: #555;
+        line-height: 1.5;
+        flex: 1;
+      }
+
+      .analysis-model {
+        color: #666;
+        font-size: 12px;
+        font-family: "Courier New", monospace;
+        background: #f0f0f0;
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+
+      /* 新闻列表中的分析标签 */
+      .news-item {
+        padding: 8px;
+        border-bottom: 1px solid #eee;
+      }
+
+      .news-item-title {
+        margin-bottom: 6px;
+        font-weight: 500;
+      }
+
+      .analysis-badges {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .analysis-badge {
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 11px;
+        font-weight: 500;
+      }
+
+      /* 因子显示样式 */
+      .factors-section {
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid #ddd;
+      }
+
+      .factors-section h5 {
+        margin: 0 0 10px 0;
+        font-size: 13px;
+        color: #555;
+        font-weight: 600;
+      }
+
+      .factors-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .factor-item {
+        background: #fafafa;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        padding: 10px;
+        font-size: 12px;
+      }
+
+      .factor-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+        flex-wrap: wrap;
+      }
+
+      .factor-code {
+        font-weight: 600;
+        color: #333;
+        font-family: "Courier New", monospace;
+        background: #e8e8e8;
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+
+      .factor-name {
+        color: #666;
+        font-size: 11px;
+      }
+
+      .factor-direction {
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 10px;
+        font-weight: 500;
+      }
+
+      .direction-positive {
+        background: #e8f5e9;
+        color: #2e7d32;
+      }
+
+      .direction-negative {
+        background: #ffebee;
+        color: #c62828;
+      }
+
+      .direction-neutral {
+        background: #f5f5f5;
+        color: #616161;
+      }
+
+      .factor-category,
+      .factor-intensity {
+        color: #777;
+        font-size: 11px;
+        margin-top: 4px;
+      }
+
+      .factor-evidence {
+        color: #555;
+        font-size: 11px;
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid #eee;
+        line-height: 1.4;
+      }
     </style>
   </head>
 
@@ -140,8 +340,13 @@
 
       国债类型：
       <select id="bondType">
+        <option value="3月">3月</option>
+        <option value="6月">6月</option>
         <option value="1年">1年</option>
+        <option value="2年">2年</option>
+        <option value="3年">3年</option>
         <option value="5年">5年</option>
+        <option value="7年">7年</option>
         <option value="10年" selected>10年</option>
         <option value="30年">30年</option>
       </select>

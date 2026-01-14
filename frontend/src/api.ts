@@ -62,8 +62,7 @@ export async function fetchMultiSimilarity(
   textWeight: number = 0.6,
   yieldWeight: number = 0.4,
   topK: number = 5,
-  windowBefore: number = 7,
-  windowAfter: number = 7
+  windowAfter: number = 14
 ): Promise<MultiSimilarityResult[]> {
   const r = await fetch(`${BASE}/news/similar/multi`, {
     method: "POST",
@@ -76,7 +75,6 @@ export async function fetchMultiSimilarity(
       text_weight: textWeight,
       yield_weight: yieldWeight,
       top_k: topK,
-      window_before: windowBefore,
       window_after: windowAfter,
     }),
   });
@@ -86,11 +84,10 @@ export async function fetchMultiSimilarity(
 export async function fetchNewsYieldData(
   newsId: number,
   period: string = "10年",
-  windowBefore: number = 7,
-  windowAfter: number = 7
+  windowAfter: number = 14
 ): Promise<NewsYieldData> {
   const r = await fetch(
-    `${BASE}/news/${newsId}/yield?period=${period}&window_before=${windowBefore}&window_after=${windowAfter}`
+    `${BASE}/news/${newsId}/yield?period=${period}&window_after=${windowAfter}`
   );
   return r.json();
 }

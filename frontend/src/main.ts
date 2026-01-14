@@ -26,7 +26,7 @@ async function loadYields() {
 
   chart = renderYieldChart(chartEl, type, data, (date) => {
     loadNewsList(date, newsListEl, (id) => {
-      loadNewsDetail(id, newsContentEl, similarEl);
+      loadNewsDetail(id, newsContentEl, similarEl, type);
     });
   });
 }

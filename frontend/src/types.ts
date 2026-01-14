@@ -3,6 +3,16 @@ export interface YieldPoint {
   value: number;
 }
 
+export interface Factor {
+  code: string;
+  name?: string;
+  category?: string;
+  direction?: string; // positive | negative | neutral
+  intensity?: number;
+  driver?: string;
+  evidence?: string;
+}
+
 export interface NewsItem {
   id: number;
   title: string;
@@ -10,6 +20,11 @@ export interface NewsItem {
   summary?: string;
   publish_time?: string;
   publisher?: string;
+  direction?: string; // 分析方向：看涨、看跌、中性
+  horizon?: string; // 分析期限：短期、中期、长期
+  reason?: string; // 分析原因
+  model?: string; // 分析模型
+  factors?: Factor[]; // 相关因子列表
 }
 
 export interface SimilarNews {
@@ -25,7 +40,6 @@ export interface SimilarPeriod {
   };
   period: string;
   similarity_score: number;
-  daily_changes: number[];
   news_ids: number[];
 }
 
@@ -44,7 +58,6 @@ export interface NewsYieldData {
   period: string;
   publish_date: string;
   data: YieldPoint[];
-  daily_changes: number[];
-  window_before: number;
+  relative_changes: number[];
   window_after: number;
 }

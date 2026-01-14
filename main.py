@@ -9,7 +9,8 @@ from backend.vector_store import FaissStore
 from pathlib import Path
 from backend.config import DB_PATH, BOND_XLSX
 from backend.yield_similarity import find_similar_periods, compute_multi_similarity
-from backend.yield_db import get_yield_series, PERIOD_MAP
+from backend.yield_db import get_yield_series
+from backend.config import PERIOD_MAP
 
 store = FaissStore()
 
@@ -40,39 +41,23 @@ def get_db():
     return sqlite3.connect(DB_PATH)
 
 
-def load_bonds():
-    """从数据库加载收益率数据（不再从Excel读取）"""
-    conn = sqlite3.connect(DB_PATH)
-    df = pd.read_sql_query("SELECT * FROM government_bonds ORDER BY date ASC", conn)
-    conn.close()
-    df["date"] = pd.to_datetime(df["date"]).dt.date
-    return df
-
-
 # ---------- API ----------
 
 
 @app.get("/api/yields")
 def get_yields(start: str, end: str, type: str = Query("10年")):
-    """从数据库获取收益率数据"""
-    df = load_bonds()
-    start_d = datetime.fromisoformat(start).date()
-    end_d = datetime.fromisoformat(end).date()
+    """从数据库获取收益率数据（使用新的Long Format表结构）"""
+    # 使用新的 yield_db 模块
+    from backend.yield_db import get_yield_series
 
-    df = df[(df["date"] >= start_d) & (df["date"] <= end_d)]
-    df = df.sort_values("date")
-
-    # 转换期限字段名
-    period_col = PERIOD_MAP.get(
-        type, type.lower().replace("年", "y").replace("月", "m")
-    )
-    if period_col not in df.columns:
-        period_col = type  # 如果转换失败，使用原始值
-
-    return [
-        {"date": r["date"].isoformat(), "value": r[period_col]}
-        for _, r in df.iterrows()
-    ]
+    try:
+        data = get_yield_series(start, end, type)
+        return data
+    except Exception as e:
+        # 如果表不存在，返回错误信息
+        return {
+            "error": f"数据库表不存在或数据未初始化: {str(e)}. 请运行 python init_yield_db.py 初始化数据库"
+        }
 
 
 @app.get("/api/news")
@@ -80,12 +65,18 @@ def get_news(date: str = Query(...)):
     conn = get_db()
     cur = conn.cursor()
 
+    # 使用 LEFT JOIN，即使没有 analysis 数据也能返回新闻
+    # 使用 publish_date 字段进行匹配（更可靠）
     cur.execute(
         """
-        SELECT n.id, n.title, n.publish_time, a.direction, a.horizon, a.reason
-        FROM bond_yield_analysis a
-        JOIN news n ON a.news_id = n.id
-        WHERE date(n.publish_time) = ?
+        SELECT n.id, n.title, n.publish_time, 
+               COALESCE(a.direction, '中性') as direction,
+               COALESCE(a.horizon, '短期') as horizon,
+               COALESCE(a.reason, '待分析') as reason,
+               COALESCE(a.model, 'default') as model
+        FROM news n
+        LEFT JOIN analysis a ON a.news_id = n.id AND a.model = 'default'
+        WHERE n.publish_date = ?
         ORDER BY n.publish_time ASC
         """,
         (date,),
@@ -102,6 +93,7 @@ def get_news(date: str = Query(...)):
             "direction": r[3],
             "horizon": r[4],
             "reason": r[5],
+            "model": r[6],
         }
         for r in rows
     ]
@@ -161,30 +153,75 @@ def get_news_detail(news_id: int):
     conn = get_db()
     cur = conn.cursor()
 
+    # 使用 LEFT JOIN 获取新闻和分析数据
     cur.execute(
         """
         SELECT
-            id,
-            title,
-            publish_time,
-            content
-        FROM news
-        WHERE id = ?
+            n.id,
+            n.title,
+            n.publish_time,
+            n.content,
+            COALESCE(a.direction, '中性') as direction,
+            COALESCE(a.horizon, '短期') as horizon,
+            COALESCE(a.reason, '待分析') as reason,
+            COALESCE(a.model, 'default') as model
+        FROM news n
+        LEFT JOIN analysis a ON a.news_id = n.id AND a.model = 'default'
+        WHERE n.id = ?
         """,
         (news_id,),
     )
 
     row = cur.fetchone()
-    conn.close()
-
     if not row:
+        conn.close()
         return {}
+
+    # 查询关联的因子
+    cur.execute(
+        """
+        SELECT
+            f.code,
+            f.name,
+            f.category,
+            nf.direction,
+            nf.intensity,
+            nf.driver,
+            nf.evidence
+        FROM news_factor nf
+        JOIN factor f ON nf.factor_id = f.id
+        WHERE nf.news_id = ? AND nf.model = ?
+        ORDER BY nf.intensity DESC, f.code ASC
+        """,
+        (news_id, row[7] or "default"),
+    )
+
+    factor_rows = cur.fetchall()
+    factors = [
+        {
+            "code": r[0],
+            "name": r[1] or r[0],
+            "category": r[2],
+            "direction": r[3],
+            "intensity": r[4] or 0.0,
+            "driver": r[5],
+            "evidence": r[6],
+        }
+        for r in factor_rows
+    ]
+
+    conn.close()
 
     return {
         "id": row[0],
         "title": row[1],
         "publish_time": row[2],
         "content": row[3],
+        "direction": row[4],
+        "horizon": row[5],
+        "reason": row[6],
+        "model": row[7],
+        "factors": factors,
     }
 
 
@@ -230,8 +267,7 @@ class MultiSimilarityRequest(BaseModel):
     text_weight: float = 0.6
     yield_weight: float = 0.4
     top_k: int = 5
-    window_before: int = 7
-    window_after: int = 7
+    window_after: int = 14
 
 
 @app.post("/api/news/similar/multi")
@@ -245,8 +281,7 @@ def get_multi_similarity(request: MultiSimilarityRequest):
     - text_weight: 文本相似度权重（默认0.6）
     - yield_weight: 收益率相似度权重（默认0.4）
     - top_k: 返回前k个最相似的结果
-    - window_before: 新闻发布前N个交易日（默认7）
-    - window_after: 新闻发布后M个交易日（默认7）
+    - window_after: 新闻发布后N个交易日（默认14）
     """
     try:
         results = compute_multi_similarity(
@@ -255,7 +290,6 @@ def get_multi_similarity(request: MultiSimilarityRequest):
             text_weight=request.text_weight,
             yield_weight=request.yield_weight,
             top_k=request.top_k,
-            window_before=request.window_before,
             window_after=request.window_after,
         )
         return results
@@ -267,32 +301,27 @@ def get_multi_similarity(request: MultiSimilarityRequest):
 def get_news_yield_data(
     news_id: int,
     period: str = Query("10年"),
-    window_before: int = Query(7),
-    window_after: int = Query(7),
+    window_after: int = Query(14),
 ):
     """
-    获取新闻发布前后的收益率数据
+    获取新闻发布后的收益率数据
 
     用于前端绘制收益率走势图
 
     参数：
-    - window_before: 新闻发布前N个交易日（默认7）
-    - window_after: 新闻发布后M个交易日（默认7）
+    - window_after: 新闻发布后N个交易日（默认14）
     """
     from backend.yield_similarity import compute_news_yield_features
+    from backend.yield_db import get_yield_series
 
     feature = compute_news_yield_features(
         news_id=news_id,
         period=period,
-        window_before=window_before,
         window_after=window_after,
     )
 
     if not feature:
         return {"error": "无法计算收益率特征"}
-
-    # 获取完整的收益率序列用于绘图
-    yields = get_yield_series(feature["period_start"], feature["period_end"], period)
 
     # 获取新闻发布日期
     conn = get_db()
@@ -303,40 +332,14 @@ def get_news_yield_data(
 
     publish_date = row[0] if row else None
 
-    # 构造日期序列（直接从数据库获取日期）
-    conn = get_db()
-    cur = conn.cursor()
-
-    # 转换期限格式
-    if period in PERIOD_MAP:
-        db_period = PERIOD_MAP[period]
-    else:
-        db_period = period
-
-    cur.execute(
-        f"""
-        SELECT date, {db_period}
-        FROM government_bonds
-        WHERE date >= ? AND date <= ?
-        ORDER BY date ASC
-    """,
-        (feature["period_start"], feature["period_end"]),
-    )
-
-    rows = cur.fetchall()
-    conn.close()
-
-    # 构造日期和收益率对
-    data = [
-        {"date": row[0], "value": float(row[1])} for row in rows if row[1] is not None
-    ]
+    # 获取完整的收益率序列用于绘图
+    data = get_yield_series(feature["period_start"], feature["period_end"], period)
 
     return {
         "news_id": news_id,
         "period": period,
         "publish_date": publish_date,
         "data": data,
-        "daily_changes": feature["daily_changes"],
-        "window_before": window_before,
+        "relative_changes": feature["relative_changes"],
         "window_after": window_after,
     }

@@ -97,7 +97,7 @@ class FaissStore:
 
     def save(self):
         self.load()
-        faiss.write_index(self.index, INDEX_PATH)
+        faiss.write_index(self.index, str(INDEX_PATH))
         with open(ID_MAP_PATH, "w", encoding="utf-8") as f:
             json.dump(self.id_map, f, ensure_ascii=False, indent=2)
 
@@ -107,6 +107,16 @@ class FaissStore:
 
     def search_by_vector(self, vector, top_k=5):
         self.load()
+
+        if self.index.ntotal == 0:
+            return []
+
+        # 确保向量格式正确
+        if isinstance(vector, list):
+            vector = np.array(vector, dtype="float32")
+        if vector.ndim == 1:
+            vector = vector.reshape(1, -1)
+        vector = vector.astype("float32")
 
         scores, idxs = self.index.search(vector, top_k)
 
@@ -120,4 +130,5 @@ class FaissStore:
                     "score": float(score),
                 }
             )
+
         return results

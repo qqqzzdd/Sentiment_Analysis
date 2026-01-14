@@ -143,8 +143,34 @@ def ingest_news_pipeline():
         # ----- 向量入库 -----
         store.add(news_id, f"{news.get('title','')} {news.get('content','')}")
 
-        # ----- 调用 analyzer -----
-        analysis = analyze_bond_yield(news)
+        # ----- 使用默认分析结果（暂时跳过分析） -----
+        # analysis = analyze_bond_yield(news)  # 暂时注释掉分析
+        analysis = {
+            "direction": "中性",
+            "horizon": "短期",
+            "reason": "自动占位分析（模型尚未启用）",
+            "model": "default",
+            "factors": [
+                {
+                    "code": "LIQUIDITY",
+                    "name": "流动性环境",
+                    "category": "macro",
+                    "direction": "中性",
+                    "intensity": 0.2,
+                    "driver": "市场资金面暂无明显变化",
+                    "evidence": "Shibor 与国债回购利率保持稳定",
+                },
+                {
+                    "code": "POLICY_EXPECTATION",
+                    "name": "政策预期",
+                    "category": "policy",
+                    "direction": "偏多",
+                    "intensity": 0.3,
+                    "driver": "市场对稳增长政策仍有预期",
+                    "evidence": "近期政策表态偏向托底经济",
+                },
+            ],
+        }
 
         # ----- 写 analysis -----
         cur.execute(
@@ -158,7 +184,7 @@ def ingest_news_pipeline():
                 analysis.get("direction"),
                 analysis.get("horizon"),
                 analysis.get("reason"),
-                analysis.get("model") or "analyzer",
+                analysis.get("model") or "default",
                 datetime.now().isoformat(),
             ),
         )
@@ -166,24 +192,48 @@ def ingest_news_pipeline():
         # ----- 写 news_factor -----
         factors = analysis.get("factors") or []
         for f in factors:
+            factor_code = f.get("code")
+            if not factor_code:
+                continue  # 跳过没有 code 的因子
+
+            # 确保因子存在于 factor 表中，如果不存在则创建
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO factor (code, name, category, description)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    factor_code,
+                    f.get("name") or factor_code,
+                    f.get("category"),
+                    f.get("description"),
+                ),
+            )
+
+            # 获取因子ID
+            cur.execute("SELECT id FROM factor WHERE code = ?", (factor_code,))
+            factor_row = cur.fetchone()
+            if not factor_row:
+                print(f"警告: 无法获取因子ID for code={factor_code}")
+                continue
+
+            factor_id = factor_row[0]
+
+            # 插入 news_factor 关联
             cur.execute(
                 """
                 INSERT OR REPLACE INTO news_factor
                 (news_id, factor_id, direction, intensity, driver, evidence, model, created_at)
-                VALUES (
-                    ?, 
-                    (SELECT id FROM factor WHERE code = ?),
-                    ?, ?, ?, ?, ?, ?
-                )
-            """,
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
                 (
                     news_id,
-                    f["code"],
+                    factor_id,
                     f.get("direction"),
-                    f.get("intensity"),
+                    f.get("intensity") or 0.0,
                     f.get("driver"),
                     f.get("evidence"),
-                    analysis.get("model") or "analyzer",
+                    analysis.get("model") or "default",
                     datetime.now().isoformat(),
                 ),
             )

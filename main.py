@@ -4,10 +4,11 @@ from pydantic import BaseModel
 from typing import List, Optional
 import pandas as pd
 import sqlite3
+import json
 from datetime import datetime
 from backend.vector_store import FaissStore
 from pathlib import Path
-from backend.config import DB_PATH, BOND_XLSX
+from backend.config import DB_PATH, BOND_XLSX, ANALYSIS_MODEL_PRIORITY
 from backend.yield_similarity import find_similar_periods, compute_multi_similarity
 from backend.yield_db import get_yield_series
 from backend.config import PERIOD_MAP
@@ -66,16 +67,30 @@ def get_news(date: str = Query(...)):
     cur = conn.cursor()
 
     # 使用 LEFT JOIN，即使没有 analysis 数据也能返回新闻
-    # 使用 publish_date 字段进行匹配（更可靠）
+    # 根据模型优先级选择分析结果（使用子查询选择优先级最高的模型）
+    # 构建CASE语句的优先级映射
+    priority_cases = "".join(
+        [f"WHEN '{m}' THEN {i} " for i, m in enumerate(ANALYSIS_MODEL_PRIORITY)]
+    )
+
     cur.execute(
-        """
+        f"""
         SELECT n.id, n.title, n.publish_time, 
                COALESCE(a.direction, '中性') as direction,
                COALESCE(a.horizon, '短期') as horizon,
                COALESCE(a.reason, '待分析') as reason,
                COALESCE(a.model, 'default') as model
         FROM news n
-        LEFT JOIN analysis a ON a.news_id = n.id AND a.model = 'default'
+        LEFT JOIN analysis a ON a.news_id = n.id 
+            AND a.model = (
+                SELECT model FROM analysis 
+                WHERE news_id = n.id 
+                ORDER BY CASE model
+                    {priority_cases}
+                    ELSE 999
+                END
+                LIMIT 1
+            )
         WHERE n.publish_date = ?
         ORDER BY n.publish_time ASC
         """,
@@ -153,59 +168,95 @@ def get_news_detail(news_id: int):
     conn = get_db()
     cur = conn.cursor()
 
-    # 使用 LEFT JOIN 获取新闻和分析数据
+    # 先查询新闻基本信息
     cur.execute(
         """
-        SELECT
-            n.id,
-            n.title,
-            n.publish_time,
-            n.content,
-            COALESCE(a.direction, '中性') as direction,
-            COALESCE(a.horizon, '短期') as horizon,
-            COALESCE(a.reason, '待分析') as reason,
-            COALESCE(a.model, 'default') as model
-        FROM news n
-        LEFT JOIN analysis a ON a.news_id = n.id AND a.model = 'default'
-        WHERE n.id = ?
+        SELECT id, title, publish_time, content
+        FROM news
+        WHERE id = ?
         """,
         (news_id,),
     )
-
-    row = cur.fetchone()
-    if not row:
+    news_row = cur.fetchone()
+    if not news_row:
         conn.close()
         return {}
 
-    # 查询关联的因子
-    cur.execute(
-        """
-        SELECT
-            f.code,
-            f.name,
-            f.category,
-            nf.direction,
-            nf.intensity,
-            nf.driver,
-            nf.evidence
-        FROM news_factor nf
-        JOIN factor f ON nf.factor_id = f.id
-        WHERE nf.news_id = ? AND nf.model = ?
-        ORDER BY nf.intensity DESC, f.code ASC
-        """,
-        (news_id, row[7] or "default"),
-    )
+    # 根据config中定义的模型优先级顺序查询分析结果
+    analysis_row = None
+    selected_model = None
 
-    factor_rows = cur.fetchall()
+    for model_name in ANALYSIS_MODEL_PRIORITY:
+        cur.execute(
+            """
+            SELECT direction, horizon, reason, model, predictions
+            FROM analysis
+            WHERE news_id = ? AND model = ?
+            LIMIT 1
+            """,
+            (news_id, model_name),
+        )
+        row = cur.fetchone()
+        if row:
+            analysis_row = row
+            selected_model = model_name
+            break  # 找到第一个可用的分析结果就停止
+
+    # 解析分析结果
+    if analysis_row:
+        direction = analysis_row[0] or "中性"
+        horizon = analysis_row[1] or "短期"
+        reason = analysis_row[2] or "待分析"
+        model = analysis_row[3] or "default"
+        predictions_str = analysis_row[4]
+    else:
+        direction = "中性"
+        horizon = "短期"
+        reason = "待分析"
+        model = "default"
+        predictions_str = None
+
+    # 解析predictions JSON
+    predictions = {}
+    if predictions_str:
+        try:
+            predictions = json.loads(predictions_str)
+        except:
+            predictions = {}
+
+    # 查询关联的因子（根据模型优先级顺序查询）
+    factor_rows = []
+    for model_name in ANALYSIS_MODEL_PRIORITY:
+        cur.execute(
+            """
+            SELECT
+                f.code,
+                f.name,
+                f.category,
+                nf.direction,
+                nf.driver,
+                nf.evidence
+            FROM news_factor nf
+            JOIN factor f ON nf.factor_id = f.id
+            WHERE nf.news_id = ? AND nf.model = ?
+            ORDER BY f.code ASC
+            """,
+            (news_id, model_name),
+        )
+        rows = cur.fetchall()
+        if rows:
+            factor_rows = rows
+            break  # 找到第一个可用的因子就停止
+
     factors = [
         {
             "code": r[0],
             "name": r[1] or r[0],
             "category": r[2],
             "direction": r[3],
-            "intensity": r[4] or 0.0,
-            "driver": r[5],
-            "evidence": r[6],
+            "driver": r[4],
+            "evidence": r[5],
+            "logic_impact": r[4] or r[5],  # driver字段可能包含logic_impact
         }
         for r in factor_rows
     ]
@@ -213,15 +264,16 @@ def get_news_detail(news_id: int):
     conn.close()
 
     return {
-        "id": row[0],
-        "title": row[1],
-        "publish_time": row[2],
-        "content": row[3],
-        "direction": row[4],
-        "horizon": row[5],
-        "reason": row[6],
-        "model": row[7],
+        "id": news_row[0],
+        "title": news_row[1],
+        "publish_time": news_row[2],
+        "content": news_row[3],
+        "direction": direction,
+        "horizon": horizon,
+        "reason": reason,
+        "model": model,
         "factors": factors,
+        "predictions": predictions,
     }
 
 
@@ -295,6 +347,89 @@ def get_multi_similarity(request: MultiSimilarityRequest):
         return results
     except Exception as e:
         return {"error": str(e)}
+
+
+@app.get("/api/factor/{factor_code}/news")
+def get_news_by_factor(factor_code: str):
+    """
+    根据因子代码获取所有包含该因子的新闻
+
+    参数:
+        factor_code: 因子代码，如 "LIQUIDITY", "POLICY_EXPECTATION" 等
+    """
+    conn = get_db()
+    cur = conn.cursor()
+
+    # 先获取因子ID
+    cur.execute("SELECT id, name, category FROM factor WHERE code = ?", (factor_code,))
+    factor_row = cur.fetchone()
+
+    if not factor_row:
+        conn.close()
+        return {"factor": None, "news": []}
+
+    factor_id = factor_row[0]
+    factor_name = factor_row[1] or factor_code
+    factor_category = factor_row[2]
+
+    # 查询所有包含该因子的新闻（按优先级选择分析结果）
+    priority_cases = "".join(
+        [f"WHEN '{m}' THEN {i} " for i, m in enumerate(ANALYSIS_MODEL_PRIORITY)]
+    )
+
+    cur.execute(
+        f"""
+        SELECT DISTINCT
+            n.id,
+            n.title,
+            n.publish_time,
+            n.publish_date,
+            COALESCE(a.direction, '中性') as direction,
+            COALESCE(a.horizon, '短期') as horizon,
+            nf.direction as factor_direction
+        FROM news_factor nf
+        JOIN news n ON nf.news_id = n.id
+        LEFT JOIN analysis a ON a.news_id = n.id 
+            AND a.model = (
+                SELECT model FROM analysis 
+                WHERE news_id = n.id 
+                ORDER BY CASE model
+                    {priority_cases}
+                    ELSE 999
+                END
+                LIMIT 1
+            )
+        WHERE nf.factor_id = ?
+        ORDER BY n.publish_date DESC, n.publish_time DESC
+        """,
+        (factor_id,),
+    )
+
+    rows = cur.fetchall()
+    conn.close()
+
+    news_list = [
+        {
+            "id": r[0],
+            "title": r[1],
+            "publish_time": r[2],
+            "publish_date": r[3],
+            "direction": r[4],
+            "horizon": r[5],
+            "factor_direction": r[6],
+        }
+        for r in rows
+    ]
+
+    return {
+        "factor": {
+            "code": factor_code,
+            "name": factor_name,
+            "category": factor_category,
+        },
+        "news": news_list,
+        "count": len(news_list),
+    }
 
 
 @app.get("/api/news/{news_id}/yield")

@@ -5,7 +5,7 @@ from backend.analyzer import analyze_bond_yield
 
 
 def test_analyze_bond_yield():
-    news_id = 2239636
+    news_id = 2242432
     print(f"正在分析新闻 ID: {news_id}...")
 
     result = analyze_bond_yield(news_id)

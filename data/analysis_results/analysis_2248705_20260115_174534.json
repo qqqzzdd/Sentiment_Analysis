@@ -1,0 +1,56 @@
+{
+  "direction": "利多",
+  "horizon": "中期",
+  "reason": "[美元储备地位下降、美联储降息预期强化] → [全球资本寻求避险与高息资产，人民币资产吸引力相对提升] → [外资流入预期增强，国内债市需求增加，压低收益率]",
+  "factors": [
+    {
+      "code": "USD_INDEX_TREND",
+      "category": "MARKET",
+      "type": "quantitative",
+      "direction": "negative",
+      "logic_impact": "美元指数走弱，降低美元资产吸引力，驱动全球资本流向非美资产，包括中国国债。"
+    },
+    {
+      "code": "FED_POLICY_EXPECTATION",
+      "category": "POLICY",
+      "type": "conceptual",
+      "direction": "positive",
+      "logic_impact": "美联储降息预期强化，中美利差可能收窄或维持，提升人民币债券的相对配置价值。"
+    },
+    {
+      "code": "GLOBAL_RISK_AVERSION",
+      "category": "MARKET",
+      "type": "conceptual",
+      "direction": "positive",
+      "logic_impact": "地缘政治与政策不确定性推升避险情绪，黄金等资产上涨，部分资金可能分流至中国国债等安全资产。"
+    },
+    {
+      "code": "CNY_EXCHANGE_RATE_EXPECTATION",
+      "category": "MARKET",
+      "type": "conceptual",
+      "direction": "positive",
+      "logic_impact": "美元走弱背景下，人民币存在升值预期，增强外资持有人民币计价债券的汇兑收益吸引力。"
+    }
+  ],
+  "predictions": {
+    "daily": {
+      "up_probability": 0.3,
+      "down_probability": 0.5,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-3, +2]"
+    },
+    "weekly": {
+      "up_probability": 0.25,
+      "down_probability": 0.6,
+      "neutral_probability": 0.15,
+      "expected_bp_range": "[-5, +3]"
+    },
+    "monthly": {
+      "up_probability": 0.2,
+      "down_probability": 0.65,
+      "neutral_probability": 0.15,
+      "expected_bp_range": "[-8, +5]"
+    }
+  },
+  "model": "deepseek"
+}

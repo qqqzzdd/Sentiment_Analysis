@@ -104,7 +104,7 @@ def compute_event_feature_vector(
         event_date, window_before, window_after, period
     )
 
-    if len(yield_data) < 2:
+    if not yield_data or window_start is None or window_end is None or len(yield_data) < 2:
         return None
 
     # 提取收益率序列

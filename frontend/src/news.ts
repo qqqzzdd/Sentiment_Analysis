@@ -4,6 +4,8 @@ import {
   fetchSimilarNews,
   fetchMultiSimilarity,
   fetchNewsYieldData,
+  fetchNewsByFactor,
+  type FactorNewsResponse,
 } from "./api";
 import { renderNewsYieldChart, calculateBPStats } from "./chart";
 
@@ -15,6 +17,57 @@ function formatContent(text?: string): string {
     .split(/\n\s*\n/)
     .map((block) => `<p>${block.replace(/\n/g, "<br/>")}</p>`)
     .join("");
+}
+
+/**
+ * 格式化原因逻辑链显示
+ */
+function formatReasonChain(reason: string): string {
+  if (!reason || !reason.includes("→")) {
+    // 如果没有箭头，直接显示
+    return `<div class="reason-text">${reason}</div>`;
+  }
+
+  // 按箭头分割
+  const steps = reason
+    .split("→")
+    .map((s) => s.trim())
+    .filter((s) => s);
+
+  if (steps.length === 0) {
+    return `<div class="reason-text">${reason}</div>`;
+  }
+
+  // 构建逻辑链HTML
+  let html = "";
+  steps.forEach((step, index) => {
+    // 移除方括号（如果有）
+    const cleanStep = step.replace(/^\[|\]$/g, "");
+
+    // 判断步骤类型
+    let stepClass = "reason-step";
+    if (index === 0) {
+      stepClass += " reason-step-trigger";
+    } else if (index === steps.length - 1) {
+      stepClass += " reason-step-conclusion";
+    } else {
+      stepClass += " reason-step-intermediate";
+    }
+
+    html += `
+      <div class="${stepClass}">
+        <div class="reason-step-number">${index + 1}</div>
+        <div class="reason-step-content">${cleanStep}</div>
+      </div>
+    `;
+
+    // 如果不是最后一步，添加向下箭头
+    if (index < steps.length - 1) {
+      html += `<div class="reason-arrow">↓</div>`;
+    }
+  });
+
+  return html;
 }
 
 export async function loadNewsList(
@@ -128,9 +181,11 @@ export async function loadNewsDetail(
             ${n.factors
               .map(
                 (f) => `
-              <div class="factor-item">
+              <div class="factor-item" data-factor-code="${f.code}">
                 <div class="factor-header">
-                  <span class="factor-code">${f.code}</span>
+                  <span class="factor-code factor-clickable" data-factor-code="${
+                    f.code
+                  }">${f.code}</span>
                   ${
                     f.name && f.name !== f.code
                       ? `<span class="factor-name">${f.name}</span>`
@@ -156,15 +211,17 @@ export async function loadNewsDetail(
                     : ""
                 }
                 ${
-                  f.intensity !== undefined && f.intensity !== null
-                    ? `<div class="factor-intensity">强度: ${f.intensity.toFixed(
-                        2
-                      )}</div>`
+                  f.logic_impact
+                    ? `<div class="factor-logic-impact">逻辑影响: ${f.logic_impact}</div>`
+                    : f.evidence
+                    ? `<div class="factor-evidence">${f.evidence}</div>`
                     : ""
                 }
                 ${
-                  f.evidence
-                    ? `<div class="factor-evidence">${f.evidence}</div>`
+                  f.type
+                    ? `<div class="factor-type">类型: ${
+                        f.type === "quantitative" ? "量化" : "概念"
+                      }</div>`
                     : ""
                 }
               </div>
@@ -203,9 +260,11 @@ export async function loadNewsDetail(
           ${
             n.reason
               ? `
-            <div class="analysis-item">
+            <div class="analysis-item reason-item">
               <span class="analysis-label">原因：</span>
-              <span class="analysis-reason">${n.reason}</span>
+              <div class="analysis-reason-chain">
+                ${formatReasonChain(n.reason)}
+              </div>
             </div>
           `
               : ""
@@ -222,6 +281,86 @@ export async function loadNewsDetail(
           }
         </div>
         ${factorsHtml}
+        ${
+          n.predictions
+            ? `
+          <div class="predictions-section">
+            <h5>📈 涨跌概率预测</h5>
+            <div class="predictions-grid">
+              ${
+                n.predictions.daily
+                  ? `
+                <div class="prediction-item">
+                  <div class="prediction-title">日度预测</div>
+                  <div class="prediction-probabilities">
+                    <div class="prob-item up">上涨: ${(
+                      n.predictions.daily.up_probability * 100
+                    ).toFixed(1)}%</div>
+                    <div class="prob-item down">下跌: ${(
+                      n.predictions.daily.down_probability * 100
+                    ).toFixed(1)}%</div>
+                    <div class="prob-item neutral">持平: ${(
+                      n.predictions.daily.neutral_probability * 100
+                    ).toFixed(1)}%</div>
+                  </div>
+                  <div class="prediction-range">预期范围: ${
+                    n.predictions.daily.expected_bp_range || "—"
+                  }</div>
+                </div>
+              `
+                  : ""
+              }
+              ${
+                n.predictions.weekly
+                  ? `
+                <div class="prediction-item">
+                  <div class="prediction-title">周度预测</div>
+                  <div class="prediction-probabilities">
+                    <div class="prob-item up">上涨: ${(
+                      n.predictions.weekly.up_probability * 100
+                    ).toFixed(1)}%</div>
+                    <div class="prob-item down">下跌: ${(
+                      n.predictions.weekly.down_probability * 100
+                    ).toFixed(1)}%</div>
+                    <div class="prob-item neutral">持平: ${(
+                      n.predictions.weekly.neutral_probability * 100
+                    ).toFixed(1)}%</div>
+                  </div>
+                  <div class="prediction-range">预期范围: ${
+                    n.predictions.weekly.expected_bp_range || "—"
+                  }</div>
+                </div>
+              `
+                  : ""
+              }
+              ${
+                n.predictions.monthly
+                  ? `
+                <div class="prediction-item">
+                  <div class="prediction-title">月度预测</div>
+                  <div class="prediction-probabilities">
+                    <div class="prob-item up">上涨: ${(
+                      n.predictions.monthly.up_probability * 100
+                    ).toFixed(1)}%</div>
+                    <div class="prob-item down">下跌: ${(
+                      n.predictions.monthly.down_probability * 100
+                    ).toFixed(1)}%</div>
+                    <div class="prob-item neutral">持平: ${(
+                      n.predictions.monthly.neutral_probability * 100
+                    ).toFixed(1)}%</div>
+                  </div>
+                  <div class="prediction-range">预期范围: ${
+                    n.predictions.monthly.expected_bp_range || "—"
+                  }</div>
+                </div>
+              `
+                  : ""
+              }
+            </div>
+          </div>
+        `
+            : ""
+        }
       </div>
     `;
   }
@@ -267,6 +406,9 @@ export async function loadNewsDetail(
       }, 50);
     });
   }
+
+  // 添加因子点击事件
+  setupFactorClickHandlers(contentEl, similarEl, period);
 
   // 显示多维相似度结果
   if (multiSimilar.length > 0) {
@@ -315,5 +457,139 @@ export async function loadNewsDetail(
         loadNewsDetail(s.news_id, contentEl, similarEl, period);
       similarEl.appendChild(div);
     });
+  }
+}
+
+/**
+ * 设置因子点击事件处理
+ */
+function setupFactorClickHandlers(
+  contentEl: HTMLDivElement,
+  similarEl: HTMLDivElement,
+  period: string
+) {
+  const factorElements = contentEl.querySelectorAll(
+    ".factor-code.factor-clickable"
+  );
+  factorElements.forEach((el) => {
+    el.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const factorCode = (el as HTMLElement).dataset.factorCode;
+      if (factorCode) {
+        await showFactorNews(factorCode, contentEl, similarEl, period);
+      }
+    });
+  });
+}
+
+/**
+ * 显示包含指定因子的所有新闻
+ */
+async function showFactorNews(
+  factorCode: string,
+  contentEl: HTMLDivElement,
+  similarEl: HTMLDivElement,
+  period: string
+) {
+  contentEl.innerHTML = "加载因子相关新闻...";
+  similarEl.innerHTML = "—";
+
+  try {
+    const response: FactorNewsResponse = await fetchNewsByFactor(factorCode);
+
+    if (!response.factor) {
+      contentEl.innerHTML = `<div class="error-message">未找到因子: ${factorCode}</div>`;
+      return;
+    }
+
+    const { factor, news, count } = response;
+
+    // 构建因子信息HTML
+    const factorInfoHtml = `
+      <div class="factor-info-section">
+        <h3>📊 因子: ${factor.name || factor.code}</h3>
+        <div class="factor-meta">
+          <span class="factor-code-badge">${factor.code}</span>
+          ${
+            factor.category
+              ? `<span class="factor-category-badge">${factor.category}</span>`
+              : ""
+          }
+          <span class="news-count">共 ${count} 条相关新闻</span>
+        </div>
+      </div>
+    `;
+
+    // 构建新闻列表HTML
+    if (news.length === 0) {
+      contentEl.innerHTML = `
+        ${factorInfoHtml}
+        <div class="no-news-message">暂无包含此因子的新闻</div>
+      `;
+      return;
+    }
+
+    const newsListHtml = news
+      .map(
+        (n) => `
+      <div class="factor-news-item" data-news-id="${n.id}">
+        <div class="factor-news-header">
+          <h4 class="factor-news-title">${n.title}</h4>
+          <div class="factor-news-meta">
+            <span class="factor-news-date">${
+              n.publish_date || n.publish_time
+            }</span>
+            ${
+              n.direction
+                ? `<span class="analysis-badge direction-${n.direction}">${n.direction}</span>`
+                : ""
+            }
+            ${
+              n.horizon
+                ? `<span class="analysis-badge horizon-${n.horizon}">${n.horizon}</span>`
+                : ""
+            }
+          </div>
+        </div>
+        <div class="factor-news-stats">
+          ${
+            n.factor_direction
+              ? `<span class="factor-direction-badge direction-${
+                  n.factor_direction
+                }">${
+                  n.factor_direction === "positive"
+                    ? "正向"
+                    : n.factor_direction === "negative"
+                    ? "负向"
+                    : "中性"
+                }</span>`
+              : ""
+          }
+        </div>
+      </div>
+    `
+      )
+      .join("");
+
+    contentEl.innerHTML = `
+      ${factorInfoHtml}
+      <div class="factor-news-list">
+        ${newsListHtml}
+      </div>
+    `;
+
+    // 添加新闻点击事件
+    const newsItems = contentEl.querySelectorAll(".factor-news-item");
+    newsItems.forEach((item) => {
+      item.addEventListener("click", () => {
+        const newsId = parseInt((item as HTMLElement).dataset.newsId || "0");
+        if (newsId) {
+          loadNewsDetail(newsId, contentEl, similarEl, period);
+        }
+      });
+    });
+  } catch (error) {
+    console.error("加载因子新闻失败:", error);
+    contentEl.innerHTML = `<div class="error-message">加载失败: ${error}</div>`;
   }
 }

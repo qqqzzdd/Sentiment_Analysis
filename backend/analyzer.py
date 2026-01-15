@@ -18,6 +18,10 @@ from backend.yield_db import (
 )
 from backend.vector_store import FaissStore
 
+# ========== 模型配置 ==========
+# 定义此分析器使用的模型名称
+MODEL_NAME = "deepseek"
+
 # DeepSeek API配置
 DEEPSEEK_API_KEY = "sk-3cc0a4ab97b44814b44060d96ee2528c"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
@@ -263,10 +267,10 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
 
     # 构建完整prompt
     prompt = f"""
-你是中国【宏观与债券市场】分析系统，专门分析新闻对国债收益率的影响。
+你是中国【宏观与债券市场】深度分析专家，擅长将实时新闻拆解为“事件标签”，并结合历史相似行情进行债市收益率的涨跌概率推演。
 
 任务：
-基于以下信息，分析新闻对【{period}期中国国债收益率】的影响，并给出预测。
+基于以下新闻内容，识别事件标签，分析新闻对【{period}期中国国债收益率】的短期、中期、长期方向判断及涨跌 bp 概率预测，并基于输入的新闻，提取影响债市的关键因子，构建【事件 -> 传导环节 -> 债市影响】的因果逻辑链，
 
 当前新闻：
 标题：{news_info.get("title", "")}
@@ -278,30 +282,53 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
 严格要求：
 1. 所有输出必须是有效的JSON格式
 2. 不要输出任何多余文本或markdown代码块标记
-3. 不要分析股票市场
-4. 如果信息不足，direction 必须为"中性"
-5. 因子可以是新闻中出现的宏观/金融概念因子
+3. 如果信息不足，direction 必须为"中性"
 
-关于 reason：
-- 用 2~4 句中文
-- 总字数不超过 120 字
-- 偏"投研记录"，不是研报
+
+关于原因(reason)编写规范：
+- 显性化逻辑链：必须采用 "[触发事件] → [环节 1] (→ [环节 2] → ... → [环节 n]) → [债市结论]"的显性化链条格式。
+- 环节数量要求：
+    - 若传导路径直接，仅需 1 个中间环节；
+    - 若逻辑复杂（如：关税→出口预期→货币政策→流动性），必须完整展示 2-3 个核心中间环节 。
+- 投研风格：语言简练专业，偏向“投研记录”，字数严控在 120 字以内,优先使用‘逻辑传导’而非‘情感描述’.
+- 严禁建议：保持中立客观，禁止直接提供任何投资操作建议.
+
+因子提取规则(factors):
+- 开放提取：无需受限于固定列表，请从新闻中自动提取影响债市的关键因子。
+- 四维分类：每个因子必须归属于以下维度之一：
+    1.'MACRO'：如 PMI、CPI、GDP、社融增速等指标。
+    2.'POLICY'：如 M0/M1/M2、利率导向、存准率、财政政策等。
+    3.'MARKET'：如美元指数、风险偏好、认购倍数、流动性环境等。
+    4.'NEWS'：如地缘政治、监管变动、突发违约事件等。
+- 类型标注 ：
+    1. 'quantitative'：具备明确数值或标准化统计属性的量化因子。
+    2. 'conceptual'：非量化的概念性、预期性或情绪因子。
+- 命名规范：使用英文大写加下划线，例如 'LIQUIDITY_EXPECTATION'。
+- 逻辑绑定：提取的因子必须在 'reason' 的逻辑链中作为核心节点出现 。
+
+预测颗粒度 (predictions) 
+- 多维覆盖：必须给出天（daily）、周（weekly）、月（monthly）的涨跌 BP 概率预测。
+- 概率平衡：上涨、下跌、持平概率之和必须为 1.0。
+- 幅度预测：给出 BP 变化范围，如 "[-2, +5]bp"。
 
 关于 predictions（预测）：
 - 必须给出天、周、月的涨跌BP概率预测
 - 每个时间维度需要包含：上涨概率、下跌概率、持平概率（三个概率之和应为1.0，即0.0-1.0之间的浮点数）
 - 预测的BP变化范围（预期涨跌幅度，格式：字符串如"[-X, +Y]"）
 
+
 JSON 输出格式（严格遵守）：
 {{
   "direction": "利多 | 利空 | 中性",
   "horizon": "短期 | 中期 | 长期",
-  "reason": "原因说明",
+  "reason": "格式：[事件] → [传导环节] → [债市结论]",
   "factors": [
     {{
       "code": "FACTOR_CODE",
+      "category": "MACRO | POLICY | MARKET | NEWS",
+      "type": "quantitative | conceptual",
       "direction": "positive | negative | neutral",
-      "intensity": 0.0
+      "logic_impact": "简述该因子在推理链中如何驱动收益率变动"
     }}
   ],
   "predictions": {{
@@ -326,16 +353,6 @@ JSON 输出格式（严格遵守）：
   }}
 }}
 
-因子选择规则：
-- factor.code 可以是宏观 / 货币 / 风险 / 市场相关的抽象因子
-- 可包含非量化、概念性因子，例如 GOLD_PRICE、FX_RESERVE、MONETARY_POLICY、LIQUIDITY_CONDITION
-- direction 表示新闻本身对该因子的趋势或情绪，可以是 positive/negative/neutral
-- intensity 可以保持 0.0
-
-判断提示：
-- 信用风险、违约、金融压力 → 通常利多国债
-- 经济走强、通胀、紧缩预期 → 通常利空国债
-- 参考历史相似收益率走势和文本相似新闻的后续表现
 """
 
     try:

@@ -7,10 +7,24 @@ export interface Factor {
   code: string;
   name?: string;
   category?: string;
+  type?: string; // quantitative | conceptual
   direction?: string; // positive | negative | neutral
-  intensity?: number;
   driver?: string;
   evidence?: string;
+  logic_impact?: string; // 因子在推理链中的作用
+}
+
+export interface Prediction {
+  up_probability: number;
+  down_probability: number;
+  neutral_probability: number;
+  expected_bp_range: string;
+}
+
+export interface Predictions {
+  daily?: Prediction;
+  weekly?: Prediction;
+  monthly?: Prediction;
 }
 
 export interface NewsItem {
@@ -25,6 +39,7 @@ export interface NewsItem {
   reason?: string; // 分析原因
   model?: string; // 分析模型
   factors?: Factor[]; // 相关因子列表
+  predictions?: Predictions; // 预测结果
 }
 
 export interface SimilarNews {

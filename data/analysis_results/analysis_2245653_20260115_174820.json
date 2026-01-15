@@ -1,0 +1,56 @@
+{
+  "direction": "中性",
+  "horizon": "短期",
+  "reason": "[年度复盘新闻发布] → [新闻本身为历史回顾，未提供新的增量信息] → [对当前债市无明确方向指引]",
+  "factors": [
+    {
+      "code": "POLICY_EXPECTATION",
+      "category": "POLICY",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "新闻提及市场对‘适度宽松’货币政策的期待落空，但此为已发生事实，未形成新的预期差。"
+    },
+    {
+      "code": "CENTRAL_BANK_OPERATION",
+      "category": "POLICY",
+      "type": "quantitative",
+      "direction": "neutral",
+      "logic_impact": "新闻提及央行重启国债买卖但规模不及预期，此信息已被市场消化，对当前流动性预期影响有限。"
+    },
+    {
+      "code": "EQUITY_MARKET_PERFORMANCE",
+      "category": "MARKET",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "新闻回顾了股市走强对债市的压制，但当前股市势头减缓，股债跷跷板效应暂时平衡。"
+    },
+    {
+      "code": "INFLATION_EXPECTATION",
+      "category": "MACRO",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "新闻提及‘反内卷’与再通胀预期，但未提供新的数据或政策信号，预期维持现状。"
+    }
+  ],
+  "predictions": {
+    "daily": {
+      "up_probability": 0.4,
+      "down_probability": 0.3,
+      "neutral_probability": 0.3,
+      "expected_bp_range": "[-1, +2]"
+    },
+    "weekly": {
+      "up_probability": 0.45,
+      "down_probability": 0.35,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-3, +5]"
+    },
+    "monthly": {
+      "up_probability": 0.5,
+      "down_probability": 0.3,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-5, +10]"
+    }
+  },
+  "model": "deepseek"
+}

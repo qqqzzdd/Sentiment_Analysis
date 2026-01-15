@@ -91,3 +91,30 @@ export async function fetchNewsYieldData(
   );
   return r.json();
 }
+
+export interface FactorNewsItem {
+  id: number;
+  title: string;
+  publish_time: string;
+  publish_date: string;
+  direction: string;
+  horizon: string;
+  factor_direction: string;
+}
+
+export interface FactorNewsResponse {
+  factor: {
+    code: string;
+    name: string;
+    category: string;
+  } | null;
+  news: FactorNewsItem[];
+  count: number;
+}
+
+export async function fetchNewsByFactor(
+  factorCode: string
+): Promise<FactorNewsResponse> {
+  const r = await fetch(`${BASE}/factor/${factorCode}/news`);
+  return r.json();
+}

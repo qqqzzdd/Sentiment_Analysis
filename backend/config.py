@@ -29,3 +29,25 @@ PERIOD_MAP = {
 
 # 反向映射：数据库字段名 -> 中文
 PERIOD_REVERSE_MAP = {v: k for k, v in PERIOD_MAP.items()}
+
+# ========== 分析模型配置 ==========
+# 模型优先级：按顺序查询分析结果，优先级从高到低
+# 格式: [模型名称1, 模型名称2, ...]
+ANALYSIS_MODEL_PRIORITY = [
+    "deepseek",  # DeepSeek API分析（优先级最高）
+    "default",   # 默认占位分析（优先级最低）
+]
+
+# 模型配置：定义每个模型的元信息
+ANALYSIS_MODELS = {
+    "deepseek": {
+        "name": "DeepSeek",
+        "description": "基于DeepSeek API的智能分析",
+        "enabled": True,
+    },
+    "default": {
+        "name": "默认分析",
+        "description": "默认占位分析结果",
+        "enabled": True,
+    },
+}

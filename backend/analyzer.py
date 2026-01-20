@@ -16,7 +16,7 @@ from backend.yield_db import (
     get_db_connection,
     get_yield_series,
 )
-from backend.vector_store import FaissStore
+from backend.vector_store import get_faiss_store
 
 # ========== 模型配置 ==========
 # 定义此分析器使用的模型名称
@@ -172,7 +172,7 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
 
     # ========== 第二部分：获取文本最相似的新闻及其收益率数据 ==========
     # 2.1 使用向量数据库找到文本最相似的新闻
-    store = FaissStore()
+    store = get_faiss_store()
     query_content = news_info.get("content", "") or news_info.get("title", "")
 
     text_similar_news = None

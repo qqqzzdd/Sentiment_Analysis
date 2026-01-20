@@ -569,84 +569,91 @@ def compute_multi_similarity(
 ) -> List[Dict]:
     """
     计算新闻的多维相似度（文本 + 收益率走势）
-
-    新逻辑：先提取文本相似度最好的N条新闻，只对这N条计算收益率相似度，然后组合排序
-
-    参数:
-        news_id: 新闻ID
-        period: 期限
-        text_weight: 文本相似度权重
-        yield_weight: 收益率相似度权重
-        top_k: 返回前k个结果
-        window_after: 用于事件研究的后窗口大小
-
-    返回:
-        [{"news_id": int, "text_similarity": float, "yield_similarity": float,
-          "combined_similarity": float, "title": str, "publish_date": str}, ...]
     """
-    from backend.vector_store import FaissStore
 
-    # 1. 获取文本相似度最好的N条新闻（取更多候选，确保有足够数量）
-    store = FaissStore()
+    import time
+    import numpy as np
+    from backend.vector_store import get_faiss_store
 
-    # 获取查询新闻内容
+    def _now():
+        return time.perf_counter()
+
+    t0 = _now()
+    print(f"[TIME] compute_multi_similarity start | news_id={news_id}")
+
+    # ========== 1. FAISS 文本相似度 ==========
+    t_faiss = _now()
+    store = get_faiss_store()
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT content FROM news WHERE id = ?", (news_id,))
     row = cursor.fetchone()
+    conn.close()
 
     if not row:
-        conn.close()
+        print("[TIME] query news not found")
         return []
 
     query_content = row[0]
-    conn.close()
 
-    # FAISS文本相似度搜索，取 top_k * 10 条作为候选
-    candidate_count = max(top_k * 10, 20)  # 至少取20条，或top_k的10倍
+    candidate_count = max(top_k * 10, 20)
     text_results = store.search(query_content, top_k=candidate_count)
-
-    # 过滤掉查询新闻本身
     text_results = [r for r in text_results if r["news_id"] != news_id]
+
+    print(
+        f"[TIME] FAISS search = {_now() - t_faiss:.3f}s | "
+        f"candidates={len(text_results)}"
+    )
 
     if not text_results:
         return []
 
-    # 2. 获取查询新闻对应的event_id
+    # ========== 2. 查询新闻 event_id ==========
+    t_event = _now()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT event_id FROM events WHERE news_id = ?", (news_id,))
     row = cursor.fetchone()
+    conn.close()
 
     if not row:
-        conn.close()
+        print("[TIME] no event_id for query news")
         return []
 
     query_event_id = row[0]
-    conn.close()
+    print(f"[TIME] load query event_id = {_now() - t_event:.3f}s")
 
-    # 3. 预先加载查询新闻的特征向量（只需要计算一次）
+    # ========== 3. 查询新闻特征 ==========
+    t_query_feat = _now()
     query_feature = load_event_feature(
         query_event_id, period, window_before=14, window_after=0
     )
+    print(
+        f"[TIME] load query feature = {_now() - t_query_feat:.3f}s | "
+        f"hit={bool(query_feature)}"
+    )
+
     if not query_feature:
+        t_compute_q = _now()
         query_feature = compute_event_feature_vector(
             query_event_id, period, window_before=14, window_after=0
         )
+        print(f"[TIME] compute query feature = {_now() - t_compute_q:.3f}s")
+
         if query_feature:
             save_event_feature(query_feature)
 
     if not query_feature:
-        return []  # 如果查询新闻没有收益率数据，直接返回空
+        return []
 
     query_vec = np.array(query_feature["feature_vector"], dtype=np.float32)
     query_norm = query_feature["norm"]
-
     if query_norm == 0:
-        return []  # 如果查询新闻的收益率变化为0，直接返回空
+        return []
 
-    # 4. 对于文本相似度候选新闻，计算它们的收益率相似度
-    # 批量获取候选新闻的event_id
+    # ========== 4. 批量加载候选 event 信息 ==========
+    t_events = _now()
     candidate_news_ids = [r["news_id"] for r in text_results]
     placeholders = ",".join(["?"] * len(candidate_news_ids))
 
@@ -654,84 +661,63 @@ def compute_multi_similarity(
     cursor = conn.cursor()
     cursor.execute(
         f"""
-        SELECT news_id, event_id 
-        FROM events 
-        WHERE news_id IN ({placeholders})
-    """,
-        candidate_news_ids,
-    )
-
-    news_to_event = {row[0]: row[1] for row in cursor.fetchall()}
-    conn.close()
-
-    # 5. 计算收益率相似度（只对文本相似度候选新闻计算）
-    # ⭐ 优化：按event_date分组，避免同一天的事件重复计算
-    combined_results = []
-
-    # 获取查询新闻的event_date
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT event_date FROM events WHERE event_id = ?", (query_event_id,)
-    )
-    query_row = cursor.fetchone()
-    query_event_date = query_row[0] if query_row else None
-    conn.close()
-
-    # 批量获取候选新闻的event_date
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    placeholders = ",".join(["?"] * len(candidate_news_ids))
-    cursor.execute(
-        f"""
         SELECT news_id, event_id, event_date
-        FROM events 
+        FROM events
         WHERE news_id IN ({placeholders})
-    """,
+        """,
         candidate_news_ids,
     )
 
     news_to_event_info = {}
     for row in cursor.fetchall():
-        news_id, event_id, event_date = row
-        news_to_event_info[news_id] = {"event_id": event_id, "event_date": event_date}
-    conn.close()
+        nid, eid, edate = row
+        news_to_event_info[nid] = {"event_id": eid, "event_date": edate}
 
-    # 按event_date缓存已计算的相似度，避免重复计算
+    conn.close()
+    print(
+        f"[TIME] load candidate events = {_now() - t_events:.3f}s | "
+        f"rows={len(news_to_event_info)}"
+    )
+
+    # ========== 5. 收益率相似度循环（重点） ==========
+    t_loop = _now()
+    combined_results = []
     date_to_yield_sim = {}
-    seen_dates = set()
+
+    cnt_feature_load = 0
+    cnt_feature_compute = 0
 
     for text_result in text_results:
         candidate_news_id = text_result["news_id"]
         text_sim = text_result["score"]
 
-        # 获取候选新闻的event信息
         event_info = news_to_event_info.get(candidate_news_id)
 
         if not event_info:
-            # 如果没有对应的event_id，收益率相似度为0
             yield_sim = 0.0
         else:
             candidate_event_id = event_info["event_id"]
             candidate_event_date = event_info["event_date"]
 
-            #
-            # 进程池计算
-            # ⭐ 优化：如果同一天已计算过，直接复用
             if candidate_event_date in date_to_yield_sim:
                 yield_sim = date_to_yield_sim[candidate_event_date]
             else:
-                # 计算收益率相似度
-                # 先尝试从数据库加载特征向量（会复用同一天的特征向量）
-                # 多进程、耗时
                 candidate_feature = load_event_feature(
-                    candidate_event_id, period, window_before=14, window_after=0
+                    candidate_event_id,
+                    period,
+                    window_before=14,
+                    window_after=0,
                 )
 
-                # 如果特征向量不存在，实时计算（会自动复用同一天的特征向量）
-                if not candidate_feature:
+                if candidate_feature:
+                    cnt_feature_load += 1
+                else:
+                    cnt_feature_compute += 1
                     candidate_feature = compute_event_feature_vector(
-                        candidate_event_id, period, window_before=14, window_after=0
+                        candidate_event_id,
+                        period,
+                        window_before=14,
+                        window_after=0,
                     )
                     if candidate_feature:
                         save_event_feature(candidate_feature)
@@ -739,26 +725,20 @@ def compute_multi_similarity(
                 if not candidate_feature:
                     yield_sim = 0.0
                 else:
-                    # 计算余弦相似度
                     candidate_vec = np.array(
                         candidate_feature["feature_vector"], dtype=np.float32
                     )
                     candidate_norm = candidate_feature["norm"]
 
-                    if len(candidate_vec) != len(query_vec):
-                        yield_sim = 0.0
-                    elif candidate_norm == 0:
+                    if len(candidate_vec) != len(query_vec) or candidate_norm == 0:
                         yield_sim = 0.0
                     else:
                         dot = np.dot(candidate_vec, query_vec)
                         cos_sim = dot / (query_norm * candidate_norm)
-                        # 归一化到 [0, 1]
                         yield_sim = (cos_sim + 1) / 2
 
-                # 缓存结果，供同一天的其他新闻复用
                 date_to_yield_sim[candidate_event_date] = yield_sim
 
-        # 计算组合相似度
         combined_sim = text_weight * text_sim + yield_weight * yield_sim
 
         combined_results.append(
@@ -770,26 +750,36 @@ def compute_multi_similarity(
             }
         )
 
-    # 6. 按组合相似度排序
-    combined_results.sort(key=lambda x: x["combined_similarity"], reverse=True)
+    print(
+        f"[TIME] yield similarity loop = {_now() - t_loop:.3f}s | "
+        f"load_feature={cnt_feature_load}, "
+        f"compute_feature={cnt_feature_compute}, "
+        f"unique_dates={len(date_to_yield_sim)}"
+    )
 
-    # 7. 获取新闻标题和发布日期
+    # ========== 6. 排序 ==========
+    t_sort = _now()
+    combined_results.sort(key=lambda x: x["combined_similarity"], reverse=True)
+    print(f"[TIME] sort results = {_now() - t_sort:.3f}s")
+
+    # ========== 7. 加载标题 / 日期 ==========
+    t_meta = _now()
     conn = get_db_connection()
     cursor = conn.cursor()
 
     for result in combined_results[:top_k]:
         cursor.execute(
-            "SELECT title, publish_date FROM news WHERE id = ?", (result["news_id"],)
+            "SELECT title, publish_date FROM news WHERE id = ?",
+            (result["news_id"],),
         )
         row = cursor.fetchone()
-        if row:
-            result["title"] = row[0] if row[0] else ""
-            result["publish_date"] = row[1] if row[1] else ""
-        else:
-            result["title"] = ""
-            result["publish_date"] = ""
+        result["title"] = row[0] if row and row[0] else ""
+        result["publish_date"] = row[1] if row and row[1] else ""
 
     conn.close()
+    print(f"[TIME] load news meta = {_now() - t_meta:.3f}s")
+
+    print(f"[TIME] TOTAL = {_now() - t0:.3f}s")
 
     return combined_results[:top_k]
 

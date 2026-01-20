@@ -12,8 +12,15 @@ project_root = Path(__file__).resolve().parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from backend.vector_store import FaissStore
-from backend.config import NEWS_PATH, DB_PATH, BOND_XLSX, PERIOD_MAP, get_all_factors, get_factor_codes
+from backend.vector_store import get_faiss_store
+from backend.config import (
+    NEWS_PATH,
+    DB_PATH,
+    BOND_XLSX,
+    PERIOD_MAP,
+    get_all_factors,
+    get_factor_codes,
+)
 from backend.analyzer import (
     analyze_bond_yield,
     MODEL_NAME as ANALYZER_MODEL_NAME,
@@ -297,12 +304,12 @@ def save_analysis_result(conn, news_id: int, analysis: dict):
     # 保存因子
     factors = analysis.get("factors") or []
     valid_factor_codes = get_factor_codes()  # 获取预定义因子代码集合
-    
+
     for f in factors:
         factor_code = f.get("code")
         if not factor_code:
             continue
-        
+
         # 验证因子是否在预定义列表中
         if factor_code not in valid_factor_codes:
             print(f"⚠️  因子 {factor_code} 不在预定义列表中，跳过")
@@ -368,14 +375,6 @@ def analyze_news_batch(conn, news_list: list, max_analysis_count: int) -> tuple:
                 analysis = analyze_bond_yield(news_id, period="10年")
                 analysis["model"] = ANALYZER_MODEL_NAME
 
-                # 保存到文件
-                output_dir = Path("data") / "analysis_results"
-                output_dir.mkdir(parents=True, exist_ok=True)
-                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                output_file = output_dir / f"analysis_{news_id}_{timestamp}.json"
-                with open(output_file, "w", encoding="utf-8") as f:
-                    json.dump(analysis, f, ensure_ascii=False, indent=2)
-
                 analysis_count += 1
             except Exception as e:
                 print(f"⚠️  分析失败 news_id={news_id}: {e}")
@@ -412,7 +411,7 @@ def ingest_news_pipeline(
     os.makedirs("data", exist_ok=True)
 
     conn = init_db()
-    store = FaissStore()
+    store = get_faiss_store()
 
     # 新闻入库
     print("新闻入库中...")

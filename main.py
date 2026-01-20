@@ -8,7 +8,7 @@ import sqlite3
 import json
 from datetime import datetime
 from openai import OpenAI
-from backend.vector_store import FaissStore
+from backend.vector_store import get_faiss_store
 from pathlib import Path
 from backend.config import DB_PATH, BOND_XLSX, ANALYSIS_MODEL_PRIORITY, FACTOR_DEFINITIONS, get_all_factors
 from backend.yield_similarity import find_similar_periods, compute_multi_similarity
@@ -19,8 +19,6 @@ from backend.config import PERIOD_MAP
 DEEPSEEK_API_KEY = "sk-3cc0a4ab97b44814b44060d96ee2528c"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 deepseek_client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url=DEEPSEEK_BASE_URL)
-
-store = FaissStore()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -51,6 +49,15 @@ def get_db():
 
 # ---------- API ----------
 
+@app.on_event("startup")
+def load_faiss_on_startup():
+    print("[STARTUP] loading FaissStore...")
+    store = get_faiss_store()
+    print(
+        f"[STARTUP] FaissStore loaded | "
+        f"vectors={store.size()}, dim={store.dim}"
+    )
+    
 
 @app.get("/api/yields")
 def get_yields(start: str, end: str, type: str = Query("10年")):
@@ -140,7 +147,8 @@ def similar_news(news_id: int, top_k: int = 5):
 
     content = row[0]
 
-    # 2️⃣ 生成 embedding
+    # 2️⃣ 生成 embedding（使用单例）
+    store = get_faiss_store()
     query_emb = store.model.encode(
         [content],
         normalize_embeddings=True,

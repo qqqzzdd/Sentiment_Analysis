@@ -6,6 +6,17 @@ from sentence_transformers import SentenceTransformer
 from pathlib import Path
 from backend.config import INDEX_PATH, ID_MAP_PATH, DATA_DIR
 
+# 全局单例实例
+_faiss_store_instance = None
+
+
+def get_faiss_store() -> "FaissStore":
+    """获取 FaissStore 单例实例（避免重复加载模型）"""
+    global _faiss_store_instance
+    if _faiss_store_instance is None:
+        _faiss_store_instance = FaissStore()
+    return _faiss_store_instance
+
 
 class FaissStore:
     def __init__(self, model_name="all-MiniLM-L6-v2", auto_load=True):

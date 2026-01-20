@@ -7,7 +7,7 @@ from selenium.webdriver.chrome.service import Service
 from webdriver_manager.chrome import ChromeDriverManager
 import os
 import json
-from backend.vector_store import FaissStore
+from backend.vector_store import get_faiss_store
 from backend.config import DATA_DIR
 from pathlib import Path
 
@@ -15,8 +15,6 @@ from pathlib import Path
 HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.cls.cn/"}
 DETAIL_URL = "https://www.cls.cn/detail/{}"
 LIST_PAGE = "https://www.cls.cn/depth?id=1032"
-
-store = FaissStore()
 
 
 def save_news(data, path: Path | None = None):
@@ -149,6 +147,9 @@ def parse_detail(news_id):
 
 
 def crawl():
+    # 获取单例 FaissStore
+    store = get_faiss_store()
+    
     # 用 FaissStore.id_set 代替 seen_ids
     seen_ids = store.id_set
     print(f"📦 已抓取 {len(seen_ids)} 条历史新闻")

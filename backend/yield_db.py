@@ -44,7 +44,7 @@ def get_db_connection():
     return sqlite3.connect(DB_PATH)
 
 
-def init_yield_tables():
+def init_yield_tables(cursor):
     """
     初始化收益率相关数据库表（Long Format）
 
@@ -53,10 +53,7 @@ def init_yield_tables():
     2. events: 新闻事件表（event_id, event_date）
     3. event_features: 事件特征向量表（event_id, period, window_before, window_after, feature_vector, norm）
     """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    # 1. 收益率数据表（Long Format）
+    # 1. 收益率数据表
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS yield_data (
@@ -68,7 +65,6 @@ def init_yield_tables():
     """
     )
 
-    # 创建索引以加速查询
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_yield_date ON yield_data(date)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_yield_period ON yield_data(period)")
     cursor.execute(
@@ -89,7 +85,7 @@ def init_yield_tables():
 
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_events_date ON events(event_date)")
 
-    # 3. 事件特征向量表（用于相似度计算）
+    # 3. 事件特征向量表
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS event_features (
@@ -97,7 +93,7 @@ def init_yield_tables():
             period TEXT NOT NULL,
             window_before INTEGER NOT NULL,
             window_after INTEGER NOT NULL,
-            feature_vector TEXT NOT NULL,  -- JSON array: [Δd1, Δd2, ...]
+            feature_vector TEXT NOT NULL,
             norm REAL NOT NULL,
             window_start_date TEXT NOT NULL,
             window_end_date TEXT NOT NULL,
@@ -114,8 +110,6 @@ def init_yield_tables():
         "CREATE INDEX IF NOT EXISTS idx_event_features_event ON event_features(event_id)"
     )
 
-    conn.commit()
-    conn.close()
     print("✅ 收益率数据库表初始化完成")
 
 
@@ -407,10 +401,3 @@ def init_events_from_news():
     conn.close()
 
     print(f"✅ 从news表初始化了 {count} 个事件")
-
-
-if __name__ == "__main__":
-    # 测试
-    init_yield_tables()
-    import_yield_data_from_excel()
-    init_events_from_news()

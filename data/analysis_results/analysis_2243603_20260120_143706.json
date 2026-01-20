@@ -1,0 +1,35 @@
+{
+  "direction": "中性",
+  "horizon": "短期",
+  "reason": "[平安财险AI产品获奖] → [事件为单一企业微观经营成果，不涉及宏观政策、经济数据或市场流动性] → [对债市无直接或间接影响]",
+  "factors": [
+    {
+      "code": "ASYMMETRIC_RISK_WARNING",
+      "category": "NEWS",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "新闻内容不构成对金融市场的非对称风险预警，对债市预期无影响。"
+    }
+  ],
+  "predictions": {
+    "daily": {
+      "up_probability": 0.35,
+      "down_probability": 0.35,
+      "neutral_probability": 0.3,
+      "expected_bp_range": "[-1, +1]"
+    },
+    "weekly": {
+      "up_probability": 0.4,
+      "down_probability": 0.4,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-2, +2]"
+    },
+    "monthly": {
+      "up_probability": 0.45,
+      "down_probability": 0.45,
+      "neutral_probability": 0.1,
+      "expected_bp_range": "[-5, +5]"
+    }
+  },
+  "model": "deepseek"
+}

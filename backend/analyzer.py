@@ -7,7 +7,7 @@ import json
 import sqlite3
 from typing import Dict, Optional, List
 from openai import OpenAI
-from backend.config import DB_PATH
+from backend.config import DB_PATH, get_factor_prompt_text, get_factor_codes
 from backend.yield_similarity import (
     compute_event_feature_vector,
     find_similar_events_vectorized,
@@ -294,17 +294,16 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
 - 严禁建议：保持中立客观，禁止直接提供任何投资操作建议.
 
 因子提取规则(factors):
-- 开放提取：无需受限于固定列表，请从新闻中自动提取影响债市的关键因子。
-- 四维分类：每个因子必须归属于以下维度之一：
-    1.'MACRO'：如 PMI、CPI、GDP、社融增速等指标。
-    2.'POLICY'：如 M0/M1/M2、利率导向、存准率、财政政策等。
-    3.'MARKET'：如美元指数、风险偏好、认购倍数、流动性环境等。
-    4.'NEWS'：如地缘政治、监管变动、突发违约事件等。
-- 类型标注 ：
-    1. 'quantitative'：具备明确数值或标准化统计属性的量化因子。
-    2. 'conceptual'：非量化的概念性、预期性或情绪因子。
-- 命名规范：使用英文大写加下划线，例如 'LIQUIDITY_EXPECTATION'。
-- 逻辑绑定：提取的因子必须在 'reason' 的逻辑链中作为核心节点出现 。
+- 【重要】只能从以下预定义因子列表中选择，禁止自创因子代码！
+- 四维分类：每个因子归属于 MACRO、POLICY、MARKET、NEWS 四大类之一
+- 类型标注：
+    1. 'quantitative'：具备明确数值或标准化统计属性的量化因子
+    2. 'conceptual'：非量化的概念性、预期性或情绪因子
+- code 字段必须使用下方列表中的英文代码（如 CPI、PPI、MANUFACTURING_PMI 等）
+- 逻辑绑定：提取的因子必须在 'reason' 的逻辑链中作为核心节点出现
+
+【预定义因子列表】（只能从此列表中选择）：
+""" + get_factor_prompt_text() + """
 
 预测颗粒度 (predictions) 
 - 多维覆盖：必须给出天（daily）、周（weekly）、月（monthly）的涨跌 BP 概率预测。
@@ -359,7 +358,7 @@ JSON 输出格式（严格遵守）：
         response = client.chat.completions.create(
             model="deepseek-chat",
             messages=[{"role": "user", "content": prompt}],
-            temperature=0.2,
+            temperature=1.0,
         )
 
         response_text = response.choices[0].message.content

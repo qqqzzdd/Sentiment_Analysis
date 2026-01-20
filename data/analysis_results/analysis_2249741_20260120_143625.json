@@ -1,0 +1,63 @@
+{
+  "direction": "利空",
+  "horizon": "短期",
+  "reason": "[央行工作会议定调‘适度宽松’+‘稳妥推进融资平台退出’] → [宽货币预期强化，但化债推进或加剧城投债供给与风险担忧] → [市场情绪谨慎，叠加A股向好压制避险需求，收益率上行压力加大]",
+  "factors": [
+    {
+      "code": "RATE_CUT_EXPECTATION",
+      "category": "POLICY",
+      "type": "conceptual",
+      "direction": "positive",
+      "logic_impact": "央行强调‘灵活高效运用降准降息’，强化市场对进一步宽松的预期，理论上利多债市。"
+    },
+    {
+      "code": "DEBT_RESOLUTION_PLAN",
+      "category": "POLICY",
+      "type": "conceptual",
+      "direction": "negative",
+      "logic_impact": "‘稳妥有序推进融资平台退出’的表述，可能引发对存量城投债信用重定价和供给压力的担忧，利空债市情绪。"
+    },
+    {
+      "code": "FUNDING_SENTIMENT",
+      "category": "MARKET",
+      "type": "conceptual",
+      "direction": "negative",
+      "logic_impact": "央行单日大额净回笼，叠加化债不确定性，可能扰动资金面预期，加剧市场谨慎情绪。"
+    },
+    {
+      "code": "UNDERWEIGHT_PRESSURE",
+      "category": "MARKET",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "宽货币预期与化债担忧并存，机构配置行为可能趋于观望，削弱对长债的支撑。"
+    },
+    {
+      "code": "US_TREASURY_YIELD",
+      "category": "NEWS",
+      "type": "quantitative",
+      "direction": "negative",
+      "logic_impact": "美债收益率上行，通过中外利差和全球资产比价效应，对国内债市形成外部压力。"
+    }
+  ],
+  "predictions": {
+    "daily": {
+      "up_probability": 0.6,
+      "down_probability": 0.2,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[+0.5, +3]"
+    },
+    "weekly": {
+      "up_probability": 0.55,
+      "down_probability": 0.25,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[+1, +5]"
+    },
+    "monthly": {
+      "up_probability": 0.5,
+      "down_probability": 0.3,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[+0, +8]"
+    }
+  },
+  "model": "deepseek"
+}

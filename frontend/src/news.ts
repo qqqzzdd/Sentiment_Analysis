@@ -183,14 +183,9 @@ export async function loadNewsDetail(
                 (f) => `
               <div class="factor-item" data-factor-code="${f.code}">
                 <div class="factor-header">
-                  <span class="factor-code factor-clickable" data-factor-code="${
+                  <span class="factor-name factor-clickable" data-factor-code="${
                     f.code
-                  }">${f.code}</span>
-                  ${
-                    f.name && f.name !== f.code
-                      ? `<span class="factor-name">${f.name}</span>`
-                      : ""
-                  }
+                  }">${f.name || f.code}</span>
                   ${
                     f.direction
                       ? `<span class="factor-direction direction-${
@@ -469,7 +464,7 @@ function setupFactorClickHandlers(
   period: string
 ) {
   const factorElements = contentEl.querySelectorAll(
-    ".factor-code.factor-clickable"
+    ".factor-name.factor-clickable"
   );
   factorElements.forEach((el) => {
     el.addEventListener("click", async (e) => {
@@ -509,10 +504,14 @@ async function showFactorNews(
       <div class="factor-info-section">
         <h3>📊 因子: ${factor.name || factor.code}</h3>
         <div class="factor-meta">
-          <span class="factor-code-badge">${factor.code}</span>
           ${
             factor.category
               ? `<span class="factor-category-badge">${factor.category}</span>`
+              : ""
+          }
+          ${
+            factor.subcategory
+              ? `<span class="factor-subcategory-badge">${factor.subcategory}</span>`
               : ""
           }
           <span class="news-count">共 ${count} 条相关新闻</span>

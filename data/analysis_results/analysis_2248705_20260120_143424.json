@@ -1,0 +1,56 @@
+{
+  "direction": "利多",
+  "horizon": "中期",
+  "reason": "[美元储备地位下降、美联储降息预期升温] → [全球流动性预期宽松、中外利差收窄] → [外资增配中国债券需求增加，国内利率下行压力增大]",
+  "factors": [
+    {
+      "code": "USD_INDEX",
+      "category": "NEWS",
+      "type": "quantitative",
+      "direction": "negative",
+      "logic_impact": "美元指数下跌，预示全球流动性环境可能转向宽松，降低无风险利率锚。"
+    },
+    {
+      "code": "FED_RATE_EXPECTATION",
+      "category": "NEWS",
+      "type": "conceptual",
+      "direction": "positive",
+      "logic_impact": "美联储降息预期强化，引导全球利率中枢下行预期，打开国内货币政策空间。"
+    },
+    {
+      "code": "CN_US_SPREAD",
+      "category": "NEWS",
+      "type": "quantitative",
+      "direction": "positive",
+      "logic_impact": "中美利差预期收窄，提升中国国债相对吸引力，可能吸引资本流入，压低收益率。"
+    },
+    {
+      "code": "FOREIGN_INSTITUTION_HOLDING_CHANGE",
+      "category": "MARKET",
+      "type": "quantitative",
+      "direction": "positive",
+      "logic_impact": "美元走弱及利差变化预期下，境外机构增持人民币债券的意愿和行动可能增强。"
+    }
+  ],
+  "predictions": {
+    "daily": {
+      "up_probability": 0.3,
+      "down_probability": 0.5,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-2, +2]"
+    },
+    "weekly": {
+      "up_probability": 0.25,
+      "down_probability": 0.6,
+      "neutral_probability": 0.15,
+      "expected_bp_range": "[-5, +2]"
+    },
+    "monthly": {
+      "up_probability": 0.2,
+      "down_probability": 0.65,
+      "neutral_probability": 0.15,
+      "expected_bp_range": "[-8, +3]"
+    }
+  },
+  "model": "deepseek"
+}

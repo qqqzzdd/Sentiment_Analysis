@@ -1,17 +1,24 @@
 from fastapi import FastAPI, Query, Body
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import List, Optional
 import pandas as pd
 import sqlite3
 import json
 from datetime import datetime
+from openai import OpenAI
 from backend.vector_store import FaissStore
 from pathlib import Path
-from backend.config import DB_PATH, BOND_XLSX, ANALYSIS_MODEL_PRIORITY
+from backend.config import DB_PATH, BOND_XLSX, ANALYSIS_MODEL_PRIORITY, FACTOR_DEFINITIONS, get_all_factors
 from backend.yield_similarity import find_similar_periods, compute_multi_similarity
 from backend.yield_db import get_yield_series
 from backend.config import PERIOD_MAP
+
+# DeepSeek API 配置
+DEEPSEEK_API_KEY = "sk-3cc0a4ab97b44814b44060d96ee2528c"
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+deepseek_client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url=DEEPSEEK_BASE_URL)
 
 store = FaissStore()
 
@@ -355,13 +362,16 @@ def get_news_by_factor(factor_code: str):
     根据因子代码获取所有包含该因子的新闻
 
     参数:
-        factor_code: 因子代码，如 "LIQUIDITY", "POLICY_EXPECTATION" 等
+        factor_code: 因子代码，如 "CPI", "MANUFACTURING_PMI" 等
     """
     conn = get_db()
     cur = conn.cursor()
 
-    # 先获取因子ID
-    cur.execute("SELECT id, name, category FROM factor WHERE code = ?", (factor_code,))
+    # 先获取因子ID和完整信息
+    cur.execute(
+        "SELECT id, name, category, subcategory, factor_type FROM factor WHERE code = ?",
+        (factor_code,),
+    )
     factor_row = cur.fetchone()
 
     if not factor_row:
@@ -371,6 +381,8 @@ def get_news_by_factor(factor_code: str):
     factor_id = factor_row[0]
     factor_name = factor_row[1] or factor_code
     factor_category = factor_row[2]
+    factor_subcategory = factor_row[3]
+    factor_type = factor_row[4]
 
     # 查询所有包含该因子的新闻（按优先级选择分析结果）
     priority_cases = "".join(
@@ -426,6 +438,8 @@ def get_news_by_factor(factor_code: str):
             "code": factor_code,
             "name": factor_name,
             "category": factor_category,
+            "subcategory": factor_subcategory,
+            "factor_type": factor_type,
         },
         "news": news_list,
         "count": len(news_list),
@@ -478,3 +492,137 @@ def get_news_yield_data(
         "relative_changes": feature["relative_changes"],
         "window_after": window_after,
     }
+
+
+@app.get("/api/factors")
+def get_all_factors_api():
+    """
+    获取所有预定义因子列表
+
+    返回按 category 和 subcategory 分组的因子树结构
+    """
+    return {
+        "factors": get_all_factors(),
+        "structure": FACTOR_DEFINITIONS,
+    }
+
+
+@app.get("/api/factors/by-category/{category}")
+def get_factors_by_category(category: str):
+    """
+    获取指定大类下的所有因子
+
+    参数:
+        category: 因子大类，如 "MACRO", "POLICY", "MARKET", "NEWS"
+    """
+    category_upper = category.upper()
+    if category_upper not in FACTOR_DEFINITIONS:
+        return {"error": f"未知的因子大类: {category}", "factors": []}
+
+    subcategories = FACTOR_DEFINITIONS[category_upper]
+    factors = []
+    for subcategory, factor_list in subcategories.items():
+        for code, name, factor_type in factor_list:
+            factors.append({
+                "code": code,
+                "name": name,
+                "category": category_upper,
+                "subcategory": subcategory,
+                "factor_type": factor_type,
+            })
+
+    return {
+        "category": category_upper,
+        "subcategories": list(subcategories.keys()),
+        "factors": factors,
+        "count": len(factors),
+    }
+
+
+# ========== 聊天 API ==========
+
+class ChatMessage(BaseModel):
+    role: str  # "user" | "assistant"
+    content: str
+
+
+class ChatRequest(BaseModel):
+    messages: List[ChatMessage]
+    stream: bool = True
+
+
+CHAT_SYSTEM_PROMPT = """你是一个专业的中国债券市场分析助手，擅长解读宏观经济数据、货币政策、债市行情等。
+
+你的职责：
+1. 解答用户关于债券市场、收益率、货币政策、宏观经济等方面的问题
+2. 分析新闻事件对债市的潜在影响
+3. 解释专业术语和市场逻辑
+4. 提供客观的市场分析，不提供具体的投资建议
+
+回复要求：
+- 使用专业但易懂的语言
+- 结构清晰，可使用 Markdown 格式（标题、列表、加粗等）
+- 如涉及因果分析，使用"→"符号展示逻辑链
+- 保持客观中立，不做投资建议
+"""
+
+
+@app.post("/api/chat")
+async def chat(request: ChatRequest):
+    """
+    与 DeepSeek AI 进行对话
+    
+    支持流式输出和非流式输出
+    """
+    # 构建消息列表
+    messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}]
+    for msg in request.messages:
+        messages.append({"role": msg.role, "content": msg.content})
+    
+    if request.stream:
+        # 流式输出
+        async def generate():
+            try:
+                response = deepseek_client.chat.completions.create(
+                    model="deepseek-chat",
+                    messages=messages,
+                    temperature=0.7,
+                    stream=True,
+                )
+                
+                for chunk in response:
+                    if chunk.choices[0].delta.content:
+                        content = chunk.choices[0].delta.content
+                        # 使用 SSE 格式
+                        yield f"data: {json.dumps({'content': content}, ensure_ascii=False)}\n\n"
+                
+                yield "data: [DONE]\n\n"
+            except Exception as e:
+                yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+        
+        return StreamingResponse(
+            generate(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+            }
+        )
+    else:
+        # 非流式输出
+        try:
+            response = deepseek_client.chat.completions.create(
+                model="deepseek-chat",
+                messages=messages,
+                temperature=0.7,
+            )
+            return {
+                "content": response.choices[0].message.content,
+                "usage": {
+                    "prompt_tokens": response.usage.prompt_tokens,
+                    "completion_tokens": response.usage.completion_tokens,
+                    "total_tokens": response.usage.total_tokens,
+                }
+            }
+        except Exception as e:
+            return {"error": str(e)}

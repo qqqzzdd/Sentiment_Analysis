@@ -13,7 +13,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from backend.vector_store import FaissStore
-from backend.config import NEWS_PATH, DB_PATH, BOND_XLSX, PERIOD_MAP
+from backend.config import NEWS_PATH, DB_PATH, BOND_XLSX, PERIOD_MAP, get_all_factors, get_factor_codes
 from backend.analyzer import (
     analyze_bond_yield,
     MODEL_NAME as ANALYZER_MODEL_NAME,
@@ -61,30 +61,56 @@ def get_default_analysis():
         "model": "default",
         "factors": [
             {
-                "code": "LIQUIDITY",
-                "name": "流动性环境",
+                "code": "LIQUIDITY_ADEQUACY",
+                "name": "流动性合理充裕感",
                 "category": "MARKET",
+                "type": "conceptual",
                 "direction": "neutral",
-                "driver": "市场资金面暂无明显变化",
-                "evidence": "Shibor 与国债回购利率保持稳定",
+                "logic_impact": "市场资金面暂无明显变化",
             },
             {
-                "code": "POLICY_EXPECTATION",
-                "name": "政策预期",
+                "code": "RATE_CUT_EXPECTATION",
+                "name": "降息/降准预期",
                 "category": "POLICY",
-                "direction": "positive",
-                "driver": "市场对稳增长政策仍有预期",
-                "evidence": "近期政策表态偏向托底经济",
+                "type": "conceptual",
+                "direction": "neutral",
+                "logic_impact": "市场对稳增长政策仍有预期",
             },
         ],
         "predictions": {},
     }
 
 
+# ---------- 预定义因子初始化 ----------
+def init_predefined_factors(cur):
+    """初始化预定义因子到 factor 表"""
+    factors = get_all_factors()
+
+    for f in factors:
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO factor (code, name, category, subcategory, factor_type, description)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f["code"],
+                f["name"],
+                f["category"],
+                f["subcategory"],
+                f["factor_type"],
+                None,  # description 暂时为空
+            ),
+        )
+
+    print(f"✅ 预定义因子初始化完成，共 {len(factors)} 个因子")
+
+
 # ---------- 数据库初始化 ----------
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
+
+    # ---------- news ----------
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS news (
@@ -99,6 +125,8 @@ def init_db():
         )
     """
     )
+
+    # ---------- factor ----------
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS factor (
@@ -106,10 +134,22 @@ def init_db():
             code TEXT UNIQUE,
             name TEXT,
             category TEXT,
+            subcategory TEXT,
+            factor_type TEXT,
             description TEXT
         )
     """
     )
+
+    # 👉 关键：字段迁移（兼容旧库）
+    cur.execute("PRAGMA table_info(factor)")
+    factor_cols = {row[1] for row in cur.fetchall()}
+
+    if "subcategory" not in factor_cols:
+        print("[DB MIGRATION] add column factor.subcategory")
+        cur.execute("ALTER TABLE factor ADD COLUMN subcategory TEXT")
+
+    # ---------- news_factor ----------
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS news_factor (
@@ -126,6 +166,8 @@ def init_db():
         )
     """
     )
+
+    # ---------- index ----------
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_news_factor_factor_id ON news_factor(factor_id)"
     )
@@ -133,6 +175,17 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS idx_news_factor_news_id ON news_factor(news_id)"
     )
     cur.execute("CREATE INDEX IF NOT EXISTS idx_factor_code ON factor(code)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_factor_category ON factor(category)")
+
+    # ⚠️ subcategory 字段存在后再建
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_factor_subcategory ON factor(subcategory)"
+    )
+
+    # ---------- predefined factors ----------
+    init_predefined_factors(cur)
+
+    # ---------- analysis ----------
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS analysis (
@@ -147,7 +200,8 @@ def init_db():
         )
     """
     )
-    init_yield_tables()
+
+    init_yield_tables(cur)
     conn.commit()
     return conn
 
@@ -242,29 +296,24 @@ def save_analysis_result(conn, news_id: int, analysis: dict):
 
     # 保存因子
     factors = analysis.get("factors") or []
+    valid_factor_codes = get_factor_codes()  # 获取预定义因子代码集合
+    
     for f in factors:
         factor_code = f.get("code")
         if not factor_code:
             continue
+        
+        # 验证因子是否在预定义列表中
+        if factor_code not in valid_factor_codes:
+            print(f"⚠️  因子 {factor_code} 不在预定义列表中，跳过")
+            continue
 
-        factor_category = f.get("category", "").upper() if f.get("category") else None
-
-        cur.execute(
-            """
-            INSERT OR IGNORE INTO factor (code, name, category, description)
-            VALUES (?, ?, ?, ?)
-            """,
-            (
-                factor_code,
-                f.get("name") or factor_code,
-                factor_category,
-                f.get("description") or f.get("logic_impact"),
-            ),
-        )
-
+        # 查找预定义因子
         cur.execute("SELECT id FROM factor WHERE code = ?", (factor_code,))
         factor_row = cur.fetchone()
         if not factor_row:
+            # 如果因子不存在（理论上不应该发生，因为已经预初始化了）
+            print(f"⚠️  因子 {factor_code} 未找到，跳过")
             continue
 
         factor_id = factor_row[0]

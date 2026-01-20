@@ -55,7 +55,7 @@ def compute_event_feature_vector(
 ) -> Optional[Dict]:
     """
     计算事件的特征向量（逐日变化序列）
-    
+
     优化：如果同一天已有特征向量，直接复用，避免重复计算
 
     参数:
@@ -104,7 +104,12 @@ def compute_event_feature_vector(
         event_date, window_before, window_after, period
     )
 
-    if not yield_data or window_start is None or window_end is None or len(yield_data) < 2:
+    if (
+        not yield_data
+        or window_start is None
+        or window_end is None
+        or len(yield_data) < 2
+    ):
         return None
 
     # 提取收益率序列
@@ -128,28 +133,30 @@ def compute_event_feature_vector(
 def save_event_feature(feature: Dict):
     """
     保存事件特征向量到数据库
-    
+
     优化：为同一天的所有事件保存相同的特征向量，避免重复存储
     """
     conn = get_db_connection()
     cursor = conn.cursor()
 
     # 获取当前事件的event_date
-    cursor.execute("SELECT event_date FROM events WHERE event_id = ?", (feature["event_id"],))
+    cursor.execute(
+        "SELECT event_date FROM events WHERE event_id = ?", (feature["event_id"],)
+    )
     row = cursor.fetchone()
-    
+
     if not row:
         conn.close()
         return
-    
+
     event_date = row[0]
-    
+
     # 获取同一天的所有event_id
     cursor.execute("SELECT event_id FROM events WHERE event_date = ?", (event_date,))
     same_date_event_ids = [row[0] for row in cursor.fetchall()]
-    
+
     db_period = convert_period_to_db(feature["period"])
-    
+
     # 为同一天的所有事件保存相同的特征向量
     for event_id in same_date_event_ids:
         cursor.execute(
@@ -218,15 +225,15 @@ def load_event_feature_by_date(
 ) -> Optional[Dict]:
     """
     根据event_date查找同一天的特征向量（避免重复计算）
-    
+
     同一天的所有事件，收益率特征向量应该完全相同，所以只需要计算一次
-    
+
     参数:
         event_date: 事件日期
         period: 期限
         window_before: 窗口大小
         window_after: 后窗口大小
-    
+
     返回:
         特征向量字典，如果不存在则返回None
     """
@@ -367,7 +374,9 @@ def find_similar_events_vectorized(
     db_period = convert_period_to_db(period)
 
     # 获取查询事件的event_date，用于排除同一天的事件
-    cursor.execute("SELECT event_date FROM events WHERE event_id = ?", (query_event_id,))
+    cursor.execute(
+        "SELECT event_date FROM events WHERE event_id = ?", (query_event_id,)
+    )
     query_row = cursor.fetchone()
     query_event_date = query_row[0] if query_row else None
 
@@ -400,12 +409,12 @@ def find_similar_events_vectorized(
 
     for row in rows:
         event_date, event_id, vec_json, norm, start_date, end_date = row
-        
+
         # ⭐ 按event_date去重：同一天只计算一次
         if event_date in seen_dates:
             continue
         seen_dates.add(event_date)
-        
+
         try:
             vec = np.array(json.loads(vec_json), dtype=np.float32)
 
@@ -658,15 +667,17 @@ def compute_multi_similarity(
     # 5. 计算收益率相似度（只对文本相似度候选新闻计算）
     # ⭐ 优化：按event_date分组，避免同一天的事件重复计算
     combined_results = []
-    
+
     # 获取查询新闻的event_date
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT event_date FROM events WHERE event_id = ?", (query_event_id,))
+    cursor.execute(
+        "SELECT event_date FROM events WHERE event_id = ?", (query_event_id,)
+    )
     query_row = cursor.fetchone()
     query_event_date = query_row[0] if query_row else None
     conn.close()
-    
+
     # 批量获取候选新闻的event_date
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -679,13 +690,13 @@ def compute_multi_similarity(
     """,
         candidate_news_ids,
     )
-    
+
     news_to_event_info = {}
     for row in cursor.fetchall():
         news_id, event_id, event_date = row
         news_to_event_info[news_id] = {"event_id": event_id, "event_date": event_date}
     conn.close()
-    
+
     # 按event_date缓存已计算的相似度，避免重复计算
     date_to_yield_sim = {}
     seen_dates = set()
@@ -703,13 +714,16 @@ def compute_multi_similarity(
         else:
             candidate_event_id = event_info["event_id"]
             candidate_event_date = event_info["event_date"]
-            
+
+            #
+            # 进程池计算
             # ⭐ 优化：如果同一天已计算过，直接复用
             if candidate_event_date in date_to_yield_sim:
                 yield_sim = date_to_yield_sim[candidate_event_date]
             else:
                 # 计算收益率相似度
                 # 先尝试从数据库加载特征向量（会复用同一天的特征向量）
+                # 多进程、耗时
                 candidate_feature = load_event_feature(
                     candidate_event_id, period, window_before=14, window_after=0
                 )
@@ -740,7 +754,7 @@ def compute_multi_similarity(
                         cos_sim = dot / (query_norm * candidate_norm)
                         # 归一化到 [0, 1]
                         yield_sim = (cos_sim + 1) / 2
-                
+
                 # 缓存结果，供同一天的其他新闻复用
                 date_to_yield_sim[candidate_event_date] = yield_sim
 

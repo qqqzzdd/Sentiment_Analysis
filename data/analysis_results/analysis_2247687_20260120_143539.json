@@ -1,0 +1,49 @@
+{
+  "direction": "中性",
+  "horizon": "短期",
+  "reason": "[浦发银行苏州分行因票据业务违规被罚] → [事件为单点、常规监管处罚，未指向系统性风险或政策转向] → [对债市整体流动性、信用预期及机构行为影响极微，收益率方向中性]",
+  "factors": [
+    {
+      "code": "STRICT_REGULATION_DIRECTION",
+      "category": "POLICY",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "事件体现常态化金融监管，但未释放超预期的严监管信号，对市场预期影响有限。"
+    },
+    {
+      "code": "CREDIT_EASING_EXPECTATION",
+      "category": "MACRO",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "单一银行分支机构的业务违规处罚，不足以改变市场对整体宽信用进程的预期。"
+    },
+    {
+      "code": "FUNDING_SENTIMENT",
+      "category": "MARKET",
+      "type": "conceptual",
+      "direction": "neutral",
+      "logic_impact": "事件未涉及银行间市场流动性或大行行为，对资金面情绪无显著影响。"
+    }
+  ],
+  "predictions": {
+    "daily": {
+      "up_probability": 0.35,
+      "down_probability": 0.35,
+      "neutral_probability": 0.3,
+      "expected_bp_range": "[-1, +1]"
+    },
+    "weekly": {
+      "up_probability": 0.4,
+      "down_probability": 0.4,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-2, +2]"
+    },
+    "monthly": {
+      "up_probability": 0.45,
+      "down_probability": 0.45,
+      "neutral_probability": 0.1,
+      "expected_bp_range": "[-5, +5]"
+    }
+  },
+  "model": "deepseek"
+}

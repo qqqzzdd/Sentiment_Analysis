@@ -1,0 +1,56 @@
+{
+  "direction": "利空",
+  "horizon": "中期",
+  "reason": "[四大行为数字人民币钱包余额付息] → [提升数字人民币吸引力，可能加速存款活化与货币流通速度] → [潜在推升通胀预期，并可能边际削弱银行间流动性] → [对债市形成利空压力]",
+  "factors": [
+    {
+      "code": "FUND_ACTIVATION",
+      "category": "MACRO",
+      "type": "conceptual",
+      "direction": "negative",
+      "logic_impact": "数字人民币付息提升其作为支付和储蓄工具的吸引力，可能加速M0向M1/M2转化，提升货币流通速度，对债市流动性构成潜在压力。"
+    },
+    {
+      "code": "INFLATION_EXPECTATION",
+      "category": "MACRO",
+      "type": "conceptual",
+      "direction": "negative",
+      "logic_impact": "货币流通速度潜在提升可能强化未来的通胀预期，从而对债券收益率构成上行压力。"
+    },
+    {
+      "code": "DEPOSIT_RATE_CEILING_REGULATION",
+      "category": "POLICY",
+      "type": "conceptual",
+      "direction": "negative",
+      "logic_impact": "政策将数字人民币钱包余额纳入付息体系，属于重大监管制度变革，旨在提升其竞争力，可能引导部分活期存款流向数字人民币体系。"
+    },
+    {
+      "code": "LIQUIDITY_ADEQUACY",
+      "category": "MARKET",
+      "type": "conceptual",
+      "direction": "negative",
+      "logic_impact": "若数字人民币体系吸收更多银行体系存款，可能边际影响银行负债稳定性与可融出资金规模，对银行间流动性充裕度构成轻微扰动预期。"
+    }
+  ],
+  "predictions": {
+    "daily": {
+      "up_probability": 0.3,
+      "down_probability": 0.4,
+      "neutral_probability": 0.3,
+      "expected_bp_range": "[-2, +3]"
+    },
+    "weekly": {
+      "up_probability": 0.35,
+      "down_probability": 0.45,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-3, +5]"
+    },
+    "monthly": {
+      "up_probability": 0.4,
+      "down_probability": 0.4,
+      "neutral_probability": 0.2,
+      "expected_bp_range": "[-5, +8]"
+    }
+  },
+  "model": "deepseek"
+}

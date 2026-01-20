@@ -1,6 +1,7 @@
 import { fetchYields } from "./api";
 import { renderYieldChart } from "./chart";
 import { loadNewsList, loadNewsDetail } from "./news";
+import { initChat } from "./chat";
 
 import Chart from "chart.js/auto";
 
@@ -35,3 +36,6 @@ async function loadYields() {
 
 // 初始化
 loadYields();
+
+// 初始化聊天组件
+initChat();

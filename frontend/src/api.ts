@@ -107,8 +107,30 @@ export interface FactorNewsResponse {
     code: string;
     name: string;
     category: string;
+    subcategory: string;
+    factor_type: string;
   } | null;
   news: FactorNewsItem[];
+  count: number;
+}
+
+export interface FactorDefinition {
+  code: string;
+  name: string;
+  category: string;
+  subcategory: string;
+  factor_type: string;
+}
+
+export interface AllFactorsResponse {
+  factors: FactorDefinition[];
+  structure: Record<string, Record<string, [string, string, string][]>>;
+}
+
+export interface FactorsByCategoryResponse {
+  category: string;
+  subcategories: string[];
+  factors: FactorDefinition[];
   count: number;
 }
 
@@ -117,4 +139,127 @@ export async function fetchNewsByFactor(
 ): Promise<FactorNewsResponse> {
   const r = await fetch(`${BASE}/factor/${factorCode}/news`);
   return r.json();
+}
+
+export async function fetchAllFactors(): Promise<AllFactorsResponse> {
+  const r = await fetch(`${BASE}/factors`);
+  return r.json();
+}
+
+export async function fetchFactorsByCategory(
+  category: string
+): Promise<FactorsByCategoryResponse> {
+  const r = await fetch(`${BASE}/factors/by-category/${category}`);
+  return r.json();
+}
+
+// ========== 聊天 API ==========
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatResponse {
+  content: string;
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
+  error?: string;
+}
+
+/**
+ * 发送聊天消息（流式输出）
+ * @param messages 消息历史
+ * @param onChunk 每收到一个chunk时的回调
+ * @param onDone 完成时的回调
+ * @param onError 错误时的回调
+ */
+export async function sendChatMessageStream(
+  messages: ChatMessage[],
+  onChunk: (content: string) => void,
+  onDone: () => void,
+  onError: (error: string) => void
+): Promise<void> {
+  try {
+    const response = await fetch(`${BASE}/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages,
+        stream: true,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error("无法获取响应流");
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        if (line.startsWith("data: ")) {
+          const data = line.slice(6);
+          if (data === "[DONE]") {
+            onDone();
+            return;
+          }
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed.content) {
+              onChunk(parsed.content);
+            }
+            if (parsed.error) {
+              onError(parsed.error);
+              return;
+            }
+          } catch (e) {
+            // 忽略解析错误
+          }
+        }
+      }
+    }
+
+    onDone();
+  } catch (error) {
+    onError(error instanceof Error ? error.message : "未知错误");
+  }
+}
+
+/**
+ * 发送聊天消息（非流式）
+ */
+export async function sendChatMessage(
+  messages: ChatMessage[]
+): Promise<ChatResponse> {
+  const response = await fetch(`${BASE}/chat`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      messages,
+      stream: false,
+    }),
+  });
+
+  return response.json();
 }

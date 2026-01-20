@@ -2,6 +2,7 @@ import { fetchYields } from "./api";
 import { renderYieldChart } from "./chart";
 import { loadNewsList, loadNewsDetail } from "./news";
 import { initChat } from "./chat";
+import { renderForecastPanel } from "./forecast";
 
 import Chart from "chart.js/auto";
 
@@ -9,6 +10,7 @@ const chartEl = document.getElementById("chart") as HTMLCanvasElement;
 const newsListEl = document.getElementById("newsList") as HTMLDivElement;
 const newsContentEl = document.getElementById("newsContent") as HTMLDivElement;
 const similarEl = document.getElementById("similarNews") as HTMLDivElement;
+const forecastPanelEl = document.getElementById("forecastPanel") as HTMLDivElement;
 let chart: Chart | null = null;
 
 async function loadYields() {
@@ -36,6 +38,9 @@ async function loadYields() {
 
 // 初始化
 loadYields();
+
+// 初始化预测报告面板
+renderForecastPanel(forecastPanelEl);
 
 // 初始化聊天组件
 initChat();

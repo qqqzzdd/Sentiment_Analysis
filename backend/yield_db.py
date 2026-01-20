@@ -6,10 +6,10 @@
 import sqlite3
 import pandas as pd
 import numpy as np
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Optional, Tuple, Dict
 from pathlib import Path
-from backend.config import DB_PATH, BOND_XLSX, PERIOD_MAP, PERIOD_REVERSE_MAP
+from backend.config import DB_PATH, BOND_XLSX, PERIOD_MAP
 
 
 # 注意：PERIOD_MAP在config.py中定义为 {"3月": "m3", ...}

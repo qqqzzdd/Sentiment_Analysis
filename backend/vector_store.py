@@ -3,7 +3,6 @@ import json
 import os
 import numpy as np
 from sentence_transformers import SentenceTransformer
-from pathlib import Path
 from backend.config import INDEX_PATH, ID_MAP_PATH, DATA_DIR
 
 # 全局单例实例

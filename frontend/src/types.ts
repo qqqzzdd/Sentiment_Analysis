@@ -76,3 +76,38 @@ export interface NewsYieldData {
   relative_changes: number[];
   window_after: number;
 }
+
+export interface ForecastPrediction {
+  rise_prob: number;
+  fall_prob: number;
+  rise_bp: number;
+  fall_bp: number;
+  reason: string;
+}
+
+export interface ForecastReport {
+  trade_date: string;
+  model_name: string;
+  prompt_version: string;
+  forecast_type: string; // 'day', 'week', 'month'
+  prediction: ForecastPrediction;
+  created_at: string;
+}
+
+export interface ForecastResponse {
+  reports: ForecastReport[];
+  count: number;
+}
+
+export interface ForecastHistoryItem {
+  date: string;
+  reports: {
+    day?: ForecastPrediction;
+    week?: ForecastPrediction;
+    month?: ForecastPrediction;
+  };
+}
+
+export interface ForecastHistoryResponse {
+  history: ForecastHistoryItem[];
+}

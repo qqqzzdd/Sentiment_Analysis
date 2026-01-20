@@ -16,21 +16,8 @@ from backend.vector_store import get_faiss_store
 from backend.config import (
     NEWS_PATH,
     DB_PATH,
-    BOND_XLSX,
-    PERIOD_MAP,
     get_all_factors,
-    get_factor_codes,
 )
-from backend.analyzer import (
-    analyze_bond_yield,
-    MODEL_NAME as ANALYZER_MODEL_NAME,
-)
-from backend.yield_db import (
-    init_yield_tables,
-    import_yield_data_from_excel,
-    init_events_from_news,
-)
-from backend.yield_similarity import compute_all_event_features
 
 
 # ---------- 工具函数 ----------
@@ -57,35 +44,6 @@ def load_news():
     with open(NEWS_PATH, "r", encoding="utf-8") as f:
         for line in f:
             yield json.loads(line)
-
-
-def get_default_analysis():
-    """获取默认分析结果"""
-    return {
-        "direction": "中性",
-        "horizon": "短期",
-        "reason": "自动占位分析（已达到分析数量上限）",
-        "model": "default",
-        "factors": [
-            {
-                "code": "LIQUIDITY_ADEQUACY",
-                "name": "流动性合理充裕感",
-                "category": "MARKET",
-                "type": "conceptual",
-                "direction": "neutral",
-                "logic_impact": "市场资金面暂无明显变化",
-            },
-            {
-                "code": "RATE_CUT_EXPECTATION",
-                "name": "降息/降准预期",
-                "category": "POLICY",
-                "type": "conceptual",
-                "direction": "neutral",
-                "logic_impact": "市场对稳增长政策仍有预期",
-            },
-        ],
-        "predictions": {},
-    }
 
 
 # ---------- 预定义因子初始化 ----------
@@ -208,39 +166,8 @@ def init_db():
     """
     )
 
-    init_yield_tables(cur)
     conn.commit()
     return conn
-
-
-def init_yield_database(import_excel: bool = True, precompute_features: bool = False):
-    """初始化收益率数据库"""
-    if import_excel:
-        if not BOND_XLSX.exists():
-            print(f"⚠️  Excel文件不存在: {BOND_XLSX}")
-            return
-        try:
-            import_yield_data_from_excel(BOND_XLSX)
-        except Exception as e:
-            print(f"⚠️  收益率数据导入失败: {e}")
-
-    try:
-        init_events_from_news()
-    except Exception as e:
-        print(f"⚠️  事件表初始化失败: {e}")
-
-    if precompute_features:
-        window_before = 14
-        window_after = 0
-        for period in PERIOD_MAP.keys():
-            try:
-                compute_all_event_features(
-                    period=period,
-                    window_before=window_before,
-                    window_after=window_after,
-                )
-            except Exception as e:
-                print(f"⚠️  预计算失败 {period}: {e}")
 
 
 # ---------- 新闻入库 ----------
@@ -278,135 +205,12 @@ def ingest_news(conn, store) -> list:
     return news_list
 
 
-# ---------- 保存分析结果 ----------
-def save_analysis_result(conn, news_id: int, analysis: dict):
-    """保存分析结果到数据库"""
-    cur = conn.cursor()
-    predictions_json = json.dumps(analysis.get("predictions", {}), ensure_ascii=False)
-
-    cur.execute(
-        """
-        INSERT OR REPLACE INTO analysis
-        (news_id, direction, horizon, reason, model, predictions, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """,
-        (
-            news_id,
-            analysis.get("direction"),
-            analysis.get("horizon"),
-            analysis.get("reason"),
-            analysis.get("model") or ANALYZER_MODEL_NAME,
-            predictions_json,
-            datetime.now().isoformat(),
-        ),
-    )
-
-    # 保存因子
-    factors = analysis.get("factors") or []
-    valid_factor_codes = get_factor_codes()  # 获取预定义因子代码集合
-
-    for f in factors:
-        factor_code = f.get("code")
-        if not factor_code:
-            continue
-
-        # 验证因子是否在预定义列表中
-        if factor_code not in valid_factor_codes:
-            print(f"⚠️  因子 {factor_code} 不在预定义列表中，跳过")
-            continue
-
-        # 查找预定义因子
-        cur.execute("SELECT id FROM factor WHERE code = ?", (factor_code,))
-        factor_row = cur.fetchone()
-        if not factor_row:
-            # 如果因子不存在（理论上不应该发生，因为已经预初始化了）
-            print(f"⚠️  因子 {factor_code} 未找到，跳过")
-            continue
-
-        factor_id = factor_row[0]
-        logic_impact = f.get("logic_impact") or f.get("driver") or ""
-        evidence = f.get("evidence") or logic_impact
-
-        cur.execute(
-            """
-            INSERT OR REPLACE INTO news_factor
-            (news_id, factor_id, direction, driver, evidence, model, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                news_id,
-                factor_id,
-                f.get("direction"),
-                logic_impact,
-                evidence,
-                analysis.get("model") or "default",
-                datetime.now().isoformat(),
-            ),
-        )
-
-
-# ---------- 分析新闻 ----------
-def analyze_news_batch(conn, news_list: list, max_analysis_count: int) -> tuple:
-    """批量分析新闻，返回统计信息"""
-    analysis_count = 0
-    skipped_count = 0
-    default_count = 0
-    cur = conn.cursor()
-
-    for news_id in news_list:
-        # 检查是否已分析
-        cur.execute(
-            """
-            SELECT COUNT(*) FROM analysis 
-            WHERE news_id = ? AND model = ?
-            """,
-            (news_id, ANALYZER_MODEL_NAME),
-        )
-        if cur.fetchone()[0] > 0:
-            skipped_count += 1
-            continue
-
-        # 分析或使用默认结果
-        if analysis_count < max_analysis_count:
-            try:
-                print(
-                    f"分析新闻 {news_id} ({analysis_count + 1}/{max_analysis_count})..."
-                )
-                analysis = analyze_bond_yield(news_id, period="10年")
-                analysis["model"] = ANALYZER_MODEL_NAME
-
-                analysis_count += 1
-            except Exception as e:
-                print(f"⚠️  分析失败 news_id={news_id}: {e}")
-                analysis = {
-                    "direction": "中性",
-                    "horizon": "短期",
-                    "reason": f"分析失败: {str(e)}",
-                    "model": "default",
-                    "factors": [],
-                    "predictions": {},
-                }
-                analysis_count += 1
-        else:
-            analysis = get_default_analysis()
-            default_count += 1
-
-        save_analysis_result(conn, news_id, analysis)
-
-    return analysis_count, skipped_count, default_count
-
-
 # ---------- 主流程 ----------
-def ingest_news_pipeline(
-    max_analysis_count: int = 10,
-):
+def ingest_news_pipeline():
     """
-    新闻入库和分析流程
+    新闻入库流程
 
-    参数:
-        max_analysis_count: 本次运行最多分析的新闻数量
-        init_yield_db: 是否初始化收益率数据库
-        precompute_features: 是否预计算特征向量
+    注意: 分析和收益率处理已移至独立模块，可单独运行
     """
     os.makedirs("data", exist_ok=True)
 
@@ -417,19 +221,6 @@ def ingest_news_pipeline(
     print("新闻入库中...")
     news_list = ingest_news(conn, store)
     print(f"新闻入库完成，共 {len(news_list)} 条")
-
-    init_yield_database(import_excel=True, precompute_features=True)
-
-    # 分析新闻
-    print("开始分析新闻...")
-    analysis_count, skipped_count, default_count = analyze_news_batch(
-        conn, news_list, max_analysis_count
-    )
-
-    # 统计信息
-    print(
-        f"\n处理统计: 实际分析={analysis_count}, 默认分析={default_count}, 跳过={skipped_count}"
-    )
 
     conn.commit()
     store.save()

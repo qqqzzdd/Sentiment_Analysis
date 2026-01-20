@@ -1,19 +1,16 @@
-from fastapi import FastAPI, Query, Body
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from typing import List, Optional
-import pandas as pd
+from typing import List
 import sqlite3
 import json
-from datetime import datetime
 from openai import OpenAI
 from backend.vector_store import get_faiss_store
 from pathlib import Path
-from backend.config import DB_PATH, BOND_XLSX, ANALYSIS_MODEL_PRIORITY, FACTOR_DEFINITIONS, get_all_factors
+from backend.config import DB_PATH, ANALYSIS_MODEL_PRIORITY, FACTOR_DEFINITIONS, get_all_factors
 from backend.yield_similarity import find_similar_periods, compute_multi_similarity
 from backend.yield_db import get_yield_series
-from backend.config import PERIOD_MAP
 
 # DeepSeek API 配置
 DEEPSEEK_API_KEY = "sk-3cc0a4ab97b44814b44060d96ee2528c"
@@ -63,7 +60,6 @@ def load_faiss_on_startup():
 def get_yields(start: str, end: str, type: str = Query("10年")):
     """从数据库获取收益率数据（使用新的Long Format表结构）"""
     # 使用新的 yield_db 模块
-    from backend.yield_db import get_yield_series
 
     try:
         data = get_yield_series(start, end, type)
@@ -199,7 +195,6 @@ def get_news_detail(news_id: int):
 
     # 根据config中定义的模型优先级顺序查询分析结果
     analysis_row = None
-    selected_model = None
 
     for model_name in ANALYSIS_MODEL_PRIORITY:
         cur.execute(
@@ -214,7 +209,6 @@ def get_news_detail(news_id: int):
         row = cur.fetchone()
         if row:
             analysis_row = row
-            selected_model = model_name
             break  # 找到第一个可用的分析结果就停止
 
     # 解析分析结果
@@ -236,7 +230,7 @@ def get_news_detail(news_id: int):
     if predictions_str:
         try:
             predictions = json.loads(predictions_str)
-        except:
+        except (json.JSONDecodeError, ValueError):
             predictions = {}
 
     # 查询关联的因子（根据模型优先级顺序查询）
@@ -469,7 +463,6 @@ def get_news_yield_data(
     - window_after: 新闻发布后N个交易日（默认14）
     """
     from backend.yield_similarity import compute_news_yield_features
-    from backend.yield_db import get_yield_series
 
     feature = compute_news_yield_features(
         news_id=news_id,
@@ -575,18 +568,118 @@ CHAT_SYSTEM_PROMPT = """你是一个专业的中国债券市场分析助手，�
 """
 
 
+# ========== Forecast Report API ==========
+
+@app.get("/api/forecast")
+def get_forecast_report(date: str = Query(None), limit: int = Query(10)):
+    """
+    获取预测报告
+
+    参数:
+        date: 指定日期 (YYYY-MM-DD)，如果不提供则返回最新报告
+        limit: 返回的报告数量限制
+    """
+    conn = get_db()
+    cur = conn.cursor()
+
+    if date:
+        # 获取指定日期的报告
+        cur.execute("""
+            SELECT trade_date, model_name, prompt_version, forecast_type,
+                   prediction, created_at
+            FROM forecast_report
+            WHERE trade_date = ?
+            ORDER BY created_at DESC
+        """, (date,))
+    else:
+        # 获取最新日期的所有报告
+        cur.execute("""
+            SELECT trade_date, model_name, prompt_version, forecast_type,
+                   prediction, created_at
+            FROM forecast_report
+            WHERE trade_date = (
+                SELECT trade_date FROM forecast_report
+                ORDER BY trade_date DESC LIMIT 1
+            )
+            ORDER BY forecast_type
+        """)
+
+    rows = cur.fetchall()
+    conn.close()
+
+    reports = []
+    for row in rows:
+        prediction = json.loads(row[4]) if row[4] else {}
+        reports.append({
+            "trade_date": row[0],
+            "model_name": row[1],
+            "prompt_version": row[2],
+            "forecast_type": row[3],
+            "prediction": prediction,
+            "created_at": row[5]
+        })
+
+    return {
+        "reports": reports,
+        "count": len(reports)
+    }
+
+
+@app.get("/api/forecast/history")
+def get_forecast_history(limit: int = Query(30)):
+    """
+    获取预测报告历史
+
+    参数:
+        limit: 返回最近N天的报告
+    """
+    conn = get_db()
+    cur = conn.cursor()
+
+    cur.execute("""
+        SELECT DISTINCT trade_date
+        FROM forecast_report
+        ORDER BY trade_date DESC
+        LIMIT ?
+    """, (limit,))
+
+    dates = [row[0] for row in cur.fetchall()]
+
+    history = []
+    for date in dates:
+        cur.execute("""
+            SELECT forecast_type, prediction
+            FROM forecast_report
+            WHERE trade_date = ?
+            ORDER BY forecast_type
+        """, (date,))
+
+        date_reports = {}
+        for row in cur.fetchall():
+            prediction = json.loads(row[1]) if row[1] else {}
+            date_reports[row[0]] = prediction
+
+        history.append({
+            "date": date,
+            "reports": date_reports
+        })
+
+    conn.close()
+    return {"history": history}
+
+
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
     """
     与 DeepSeek AI 进行对话
-    
+
     支持流式输出和非流式输出
     """
     # 构建消息列表
     messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}]
     for msg in request.messages:
         messages.append({"role": msg.role, "content": msg.content})
-    
+
     if request.stream:
         # 流式输出
         async def generate():
@@ -597,17 +690,17 @@ async def chat(request: ChatRequest):
                     temperature=0.7,
                     stream=True,
                 )
-                
+
                 for chunk in response:
                     if chunk.choices[0].delta.content:
                         content = chunk.choices[0].delta.content
                         # 使用 SSE 格式
                         yield f"data: {json.dumps({'content': content}, ensure_ascii=False)}\n\n"
-                
+
                 yield "data: [DONE]\n\n"
             except Exception as e:
                 yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
-        
+
         return StreamingResponse(
             generate(),
             media_type="text/event-stream",

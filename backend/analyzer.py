@@ -7,7 +7,7 @@ import json
 import sqlite3
 from typing import Dict, Optional, List
 from openai import OpenAI
-from backend.config import DB_PATH, get_factor_prompt_text, get_factor_codes
+from backend.config import DB_PATH, get_factor_prompt_text
 from backend.yield_similarity import (
     compute_event_feature_vector,
     find_similar_events_vectorized,
@@ -399,7 +399,7 @@ JSON 输出格式（严格遵守）：
         return {
             "direction": "中性",
             "horizon": "短期",
-            "reason": f"分析失败: JSON解析错误",
+            "reason": "分析失败: JSON解析错误",
             "factors": [],
             "predictions": {},
         }

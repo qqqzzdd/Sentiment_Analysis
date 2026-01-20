@@ -170,6 +170,60 @@ export interface ChatResponse {
   error?: string;
 }
 
+// ========== Forecast Report API ==========
+
+export interface ForecastResponse {
+  reports: ForecastReport[];
+  count: number;
+}
+
+export interface ForecastReport {
+  trade_date: string;
+  model_name: string;
+  prompt_version: string;
+  forecast_type: string;
+  prediction: {
+    rise_prob: number;
+    fall_prob: number;
+    rise_bp: number;
+    fall_bp: number;
+    reason: string;
+  };
+  created_at: string;
+}
+
+export interface ForecastHistoryResponse {
+  history: ForecastHistoryItem[];
+}
+
+export interface ForecastHistoryItem {
+  date: string;
+  reports: {
+    day?: ForecastPrediction;
+    week?: ForecastPrediction;
+    month?: ForecastPrediction;
+  };
+}
+
+export interface ForecastPrediction {
+  rise_prob: number;
+  fall_prob: number;
+  rise_bp: number;
+  fall_bp: number;
+  reason: string;
+}
+
+export async function fetchForecastReport(date?: string): Promise<ForecastResponse> {
+  const params = date ? `?date=${date}` : '';
+  const r = await fetch(`${BASE}/forecast${params}`);
+  return r.json();
+}
+
+export async function fetchForecastHistory(limit: number = 30): Promise<ForecastHistoryResponse> {
+  const r = await fetch(`${BASE}/forecast/history?limit=${limit}`);
+  return r.json();
+}
+
 /**
  * 发送聊天消息（流式输出）
  * @param messages 消息历史

@@ -3,18 +3,15 @@
 支持高效的向量化相似度计算，适用于10k+事件规模
 """
 
-import sqlite3
 import json
 import numpy as np
-from typing import List, Dict, Optional, Tuple
-from sklearn.metrics.pairwise import cosine_similarity
+from typing import List, Dict, Optional
 from backend.yield_db import (
     get_db_connection,
     get_event_yield_window,
     calculate_daily_changes,
     convert_period_to_db,
 )
-from backend.config import PERIOD_MAP
 
 
 def cosine_similarity_vec(vec1: List[float], vec2: List[float]) -> float:

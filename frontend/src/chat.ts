@@ -3,7 +3,9 @@
  * 实现悬浮对话框的交互逻辑
  */
 
-import { sendChatMessageStream, type ChatMessage } from "./api";
+import { sendChatMessageStream, sendChatMessage, type ChatMessage } from "./api";
+import { loadNewsDetail } from "./news";
+import { displaySearchResultsOnPage } from "./main";
 
 // 消息历史
 let messageHistory: ChatMessage[] = [];
@@ -16,10 +18,23 @@ let chatMessages: HTMLDivElement;
 let chatInput: HTMLTextAreaElement;
 let chatSend: HTMLButtonElement;
 let chatSuggestions: HTMLDivElement;
+let enableToolsCheckbox: HTMLInputElement;
+
+// 主页面元素引用（用于新闻详情跳转）
+let mainNewsContentEl: HTMLDivElement;
+let mainSimilarEl: HTMLDivElement;
 
 // 状态
 let isOpen = false;
 let isLoading = false;
+
+/**
+ * 设置主页面元素引用（用于新闻详情跳转）
+ */
+export function setMainPageElements(newsContentEl: HTMLDivElement, similarEl: HTMLDivElement) {
+  mainNewsContentEl = newsContentEl;
+  mainSimilarEl = similarEl;
+}
 
 /**
  * 初始化聊天组件
@@ -35,6 +50,7 @@ export function initChat() {
   chatSuggestions = document.getElementById(
     "chatSuggestions"
   ) as HTMLDivElement;
+  enableToolsCheckbox = document.getElementById("enableTools") as HTMLInputElement;
 
   if (
     !chatFab ||
@@ -42,7 +58,8 @@ export function initChat() {
     !chatClose ||
     !chatMessages ||
     !chatInput ||
-    !chatSend
+    !chatSend ||
+    !enableToolsCheckbox
   ) {
     console.error("聊天组件 DOM 元素未找到");
     return;
@@ -141,47 +158,117 @@ async function sendMessage() {
 
   let fullContent = "";
 
-  try {
-    await sendChatMessageStream(
-      messageHistory,
-      // onChunk
-      (chunk) => {
-        // 移除加载动画（如果还在）
-        if (loadingEl.parentNode) {
-          loadingEl.remove();
-          chatMessages.appendChild(assistantEl);
-        }
+   try {
+     const enableTools = enableToolsCheckbox.checked;
 
-        fullContent += chunk;
-        // 渲染 Markdown
-        assistantEl.innerHTML = renderMarkdown(fullContent);
-        scrollToBottom();
-      },
-      // onDone
-      () => {
-        if (fullContent) {
-          messageHistory.push({ role: "assistant", content: fullContent });
-        }
-        isLoading = false;
-        chatSend.disabled = false;
-      },
-      // onError
-      (error) => {
-        loadingEl.remove();
-        addMessage("assistant", `⚠️ 出错了: ${error}`);
-        isLoading = false;
-        chatSend.disabled = false;
-      }
-    );
-  } catch (error) {
-    loadingEl.remove();
-    addMessage(
-      "assistant",
-      `⚠️ 请求失败: ${error instanceof Error ? error.message : "未知错误"}`
-    );
-    isLoading = false;
-    chatSend.disabled = false;
-  }
+     if (enableTools) {
+       // 非流式模式，支持工具调用
+       const response = await sendChatMessage(messageHistory, enableTools);
+
+       // 移除加载动画
+       loadingEl.remove();
+
+       if (response.error) {
+         addMessage("assistant", `⚠️ 出错了: ${response.error}`);
+       } else {
+         // 添加助手消息
+         const assistantEl = addMessage("assistant", response.content || "");
+
+          // 添加新闻卡片（如果有）
+          if (response.tool_result?.news && response.tool_result.news.length > 0) {
+            const newsCardsEl = document.createElement("div");
+            newsCardsEl.className = "chat-news-cards";
+
+            response.tool_result.news.forEach(news => {
+              const cardEl = document.createElement("div");
+              cardEl.className = "chat-news-card";
+              cardEl.onclick = () => {
+                // 点击跳转到新闻详情
+                loadNewsFromChat(news.id);
+              };
+
+              cardEl.innerHTML = `
+                <div class="chat-news-title">${news.title}</div>
+                <div class="chat-news-meta">
+                  <span>${news.date}</span>
+                  <span>${news.source}</span>
+                </div>
+                <div class="chat-news-summary">${news.summary}</div>
+                <div class="chat-news-footer">
+                  <span class="chat-news-direction direction-${news.direction || '中性'}">${news.direction || '中性'}</span>
+                  <span>${news.horizon || '短期'}</span>
+                </div>
+              `;
+
+              newsCardsEl.appendChild(cardEl);
+            });
+
+            assistantEl.appendChild(newsCardsEl);
+
+            // 同时在主页面显示搜索结果
+            const pageResult = {
+              keyword: "聊天检索",
+              count: response.tool_result.news.length,
+              news: response.tool_result.news.map(n => ({
+                id: n.id,
+                title: n.title,
+                publish_date: n.date,
+                direction: n.direction,
+                horizon: n.horizon
+              }))
+            };
+            displaySearchResultsOnPage(pageResult, "聊天检索");
+          }
+
+         // 添加到消息历史
+         if (response.content) {
+           messageHistory.push({ role: "assistant", content: response.content });
+         }
+       }
+     } else {
+       // 流式模式，不支持工具调用
+       await sendChatMessageStream(
+         messageHistory,
+         // onChunk
+         (chunk) => {
+           // 移除加载动画（如果还在）
+           if (loadingEl.parentNode) {
+             loadingEl.remove();
+             chatMessages.appendChild(assistantEl);
+           }
+
+           fullContent += chunk;
+           // 渲染 Markdown
+           assistantEl.innerHTML = renderMarkdown(fullContent);
+           scrollToBottom();
+         },
+         // onDone
+         () => {
+           if (fullContent) {
+             messageHistory.push({ role: "assistant", content: fullContent });
+           }
+           isLoading = false;
+           chatSend.disabled = false;
+         },
+         // onError
+         (error) => {
+           loadingEl.remove();
+           addMessage("assistant", `⚠️ 出错了: ${error}`);
+           isLoading = false;
+           chatSend.disabled = false;
+         },
+         enableTools
+       );
+     }
+   } catch (error) {
+     loadingEl.remove();
+     addMessage(
+       "assistant",
+       `⚠️ 请求失败: ${error instanceof Error ? error.message : "未知错误"}`
+     );
+     isLoading = false;
+     chatSend.disabled = false;
+   }
 }
 
 /**
@@ -219,6 +306,24 @@ function addLoadingMessage(): HTMLElement {
   chatMessages.appendChild(loadingEl);
   scrollToBottom();
   return loadingEl;
+}
+
+/**
+ * 从聊天中加载新闻详情
+ */
+function loadNewsFromChat(newsId: number) {
+  // 关闭聊天窗口
+  closeChat();
+
+  // 滚动到新闻区域
+  if (mainNewsContentEl) {
+    mainNewsContentEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // 加载新闻详情
+  if (mainNewsContentEl && mainSimilarEl) {
+    loadNewsDetail(newsId, mainNewsContentEl, mainSimilarEl, "10年");
+  }
 }
 
 /**

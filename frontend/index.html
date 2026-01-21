@@ -911,14 +911,92 @@
       }
 
       .error-message,
-      .no-news-message {
-        padding: 20px;
-        text-align: center;
-        color: #666;
-        background: #f5f5f5;
-        border-radius: 6px;
-        margin-top: 20px;
-      }
+       .no-news-message {
+         text-align: center;
+         padding: 20px;
+         color: #666;
+         background: #f5f5f5;
+         border-radius: 6px;
+         margin-top: 20px;
+       }
+
+       /* ========== 搜索功能样式 ========== */
+       .search-section {
+         margin-bottom: 20px;
+         padding: 16px;
+         background: #f8f9fa;
+         border-radius: 8px;
+         border: 1px solid #e0e0e0;
+       }
+
+       .search-section h3 {
+         margin: 0 0 12px 0;
+         color: #333;
+         font-size: 16px;
+       }
+
+       .search-controls {
+         display: flex;
+         gap: 10px;
+         align-items: center;
+       }
+
+       .search-input {
+         flex: 1;
+         padding: 10px 14px;
+         border: 2px solid #e0e0e0;
+         border-radius: 6px;
+         font-size: 14px;
+         outline: none;
+         transition: border-color 0.2s;
+       }
+
+       .search-input:focus {
+         border-color: #667eea;
+       }
+
+       .search-button {
+         padding: 10px 20px;
+         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+         color: white;
+         border: none;
+         border-radius: 6px;
+         cursor: pointer;
+         font-size: 14px;
+         font-weight: 500;
+         transition: all 0.2s;
+       }
+
+       .search-button:hover {
+         transform: translateY(-1px);
+         box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+       }
+
+       .search-button:disabled {
+         opacity: 0.6;
+         cursor: not-allowed;
+         transform: none;
+       }
+
+       .search-results-header {
+         margin: 16px 0;
+         padding: 12px;
+         background: #e8f5e9;
+         border-left: 4px solid #4caf50;
+         border-radius: 4px;
+       }
+
+       .search-results-header h4 {
+         margin: 0 0 4px 0;
+         color: #2e7d32;
+         font-size: 14px;
+       }
+
+       .search-results-header p {
+         margin: 0;
+         color: #388e3c;
+         font-size: 13px;
+       }
 
       /* ========== 悬浮对话框样式 ========== */
       .chat-fab {
@@ -987,14 +1065,32 @@
       }
 
       /* 对话框头部 */
-      .chat-header {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        padding: 16px 20px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
+       .chat-header {
+         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+         color: white;
+         padding: 16px 20px;
+         display: flex;
+         align-items: center;
+         justify-content: space-between;
+       }
+
+       .chat-mode-toggle {
+         display: flex;
+         align-items: center;
+         gap: 8px;
+         font-size: 12px;
+       }
+
+       .chat-mode-toggle label {
+         cursor: pointer;
+         user-select: none;
+       }
+
+       .chat-mode-toggle input[type="checkbox"] {
+         width: 16px;
+         height: 16px;
+         cursor: pointer;
+       }
 
       .chat-header-title {
         display: flex;
@@ -1261,16 +1357,92 @@
         transition: all 0.2s;
       }
 
-      .chat-suggestion:hover {
-        background: #667eea;
-        color: white;
-        border-color: #667eea;
-      }
+       .chat-suggestion:hover {
+         background: #667eea;
+         color: white;
+         border-color: #667eea;
+       }
+
+       /* 新闻卡片样式 */
+       .chat-news-cards {
+         display: flex;
+         flex-direction: column;
+         gap: 8px;
+         margin-top: 12px;
+       }
+
+       .chat-news-card {
+         background: white;
+         border: 1px solid #e0e0e0;
+         border-radius: 8px;
+         padding: 12px;
+         cursor: pointer;
+         transition: all 0.2s;
+         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+       }
+
+       .chat-news-card:hover {
+         border-color: #667eea;
+         box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+         transform: translateY(-1px);
+       }
+
+       .chat-news-title {
+         font-weight: 600;
+         font-size: 14px;
+         color: #333;
+         margin-bottom: 6px;
+         line-height: 1.4;
+       }
+
+       .chat-news-meta {
+         display: flex;
+         align-items: center;
+         gap: 8px;
+         font-size: 12px;
+         color: #666;
+         margin-bottom: 6px;
+       }
+
+       .chat-news-summary {
+         font-size: 13px;
+         color: #555;
+         line-height: 1.4;
+         margin-bottom: 8px;
+       }
+
+       .chat-news-footer {
+         display: flex;
+         justify-content: space-between;
+         align-items: center;
+         font-size: 11px;
+         color: #888;
+       }
+
+       .chat-news-direction {
+         padding: 2px 6px;
+         border-radius: 8px;
+         font-size: 10px;
+         font-weight: 500;
+       }
+
+       .direction-正面 { background: #e8f5e9; color: #2e7d32; }
+       .direction-负面 { background: #ffebee; color: #c62828; }
+       .direction-中性 { background: #f5f5f5; color: #616161; }
     </style>
   </head>
 
   <body>
     <h2>📈 国债收益率 × 新闻事件链</h2>
+
+    <!-- 搜索功能 -->
+    <div class="search-section">
+      <h3>🔍 新闻搜索</h3>
+      <div class="search-controls">
+        <input type="text" class="search-input" id="searchInput" placeholder="输入关键词搜索相关新闻..." />
+        <button class="search-button" id="searchBtn">搜索</button>
+      </div>
+    </div>
 
     <div class="panel">
       <label for="startDate">
@@ -1335,19 +1507,25 @@
     </button>
 
     <div class="chat-container" id="chatContainer">
-      <div class="chat-header">
-        <div class="chat-header-title">
-          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-          </svg>
-          债市分析助手
-        </div>
-        <button class="chat-close" id="chatClose" title="关闭">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-          </svg>
-        </button>
-      </div>
+       <div class="chat-header">
+         <div class="chat-header-title">
+           <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+           </svg>
+           债市分析助手
+         </div>
+         <div style="display: flex; align-items: center; gap: 12px;">
+           <div class="chat-mode-toggle">
+             <input type="checkbox" id="enableTools" checked />
+             <label for="enableTools">新闻搜索</label>
+           </div>
+           <button class="chat-close" id="chatClose" title="关闭">
+             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+               <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+             </svg>
+           </button>
+         </div>
+       </div>
 
       <div class="chat-messages" id="chatMessages">
         <div class="chat-welcome">

@@ -1,0 +1,245 @@
+[
+  {
+    "iteration": 1,
+    "factors": {
+      "primary": [
+        {
+          "code": "FED_RATE_EXPECTATION",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "negative",
+          "logic_impact": "新闻直接提及美联储可能降息及任命鸽派主席，强化全球流动性宽松预期。"
+        }
+      ],
+      "secondary": [
+        {
+          "code": "RATE_CUT_EXPECTATION",
+          "category": "POLICY",
+          "sub_category": "货币政策工具操作",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "positive",
+          "logic_impact": "由DOMESTIC_DEMAND_RECOVERY及GLOBAL_LIQUIDITY_TRANSMISSION共同传导，国内货币政策宽松空间与预期升温。"
+        }
+      ]
+    }
+  },
+  {
+    "iteration": 2,
+    "factors": {
+      "primary": [
+        {
+          "code": "USD_INDEX",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "negative",
+          "logic_impact": "新闻核心事件，美元指数暴跌并面临进一步下跌风险，直接冲击全球资产定价锚。"
+        },
+        {
+          "code": "GOLD_PRICE_VOLATILITY",
+          "category": "NEWS",
+          "sub_category": "地缘政治与避险",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "positive",
+          "logic_impact": "黄金等避险资产价格飙升，反映市场对美元信用及全球政治经济不确定性的深度担忧。"
+        },
+        {
+          "code": "FED_RATE_EXPECTATION",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "negative",
+          "logic_impact": "新闻明确提及美联储放松政策（降息）预期，是驱动美元走弱和全球利率预期变化的关键。"
+        }
+      ],
+      "secondary": [
+        {
+          "code": "CN_US_SPREAD",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "positive",
+          "logic_impact": "美联储降息预期下，中美利差可能被动收窄，提升中国国债的相对吸引力。"
+        },
+        {
+          "code": "FOREIGN_INSTITUTION_HOLDING_CHANGE",
+          "category": "MARKET",
+          "sub_category": "机构行为与情绪",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "positive",
+          "logic_impact": "美元走弱与人民币资产吸引力上升，可能驱动外资增加对中国债券的配置需求。"
+        },
+        {
+          "code": "MONETARY_POLICY_REPORT_TONE",
+          "category": "POLICY",
+          "sub_category": "政策表态与预期引导",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "positive",
+          "logic_impact": "外部约束（如汇率、资本外流压力）减弱，为国内货币政策维持宽松或进一步宽松提供了更大空间。"
+        }
+      ]
+    }
+  },
+  {
+    "iteration": 3,
+    "factors": {
+      "primary": [
+        {
+          "code": "USD_INDEX",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "negative",
+          "logic_impact": "新闻核心事件：美元指数2025年暴跌9.4%，且分析师预期2026年面临进一步下跌风险，美元在全球储备中占比降至略高于40%。这是直接影响全球资产定价和资本流动的直接触发变量。"
+        }
+      ],
+      "secondary": [
+        {
+          "code": "CN_US_SPREAD",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "positive",
+          "logic_impact": "传导环节1：新闻指出，美联储放松政策而其他央行按兵不动或加息，中美利差（CN_US_SPREAD）预期收窄。这是由美元走弱和货币政策分化预期衍生出的关键中间变量。"
+        },
+        {
+          "code": "FOREIGN_INSTITUTION_HOLDING_CHANGE",
+          "category": "MARKET",
+          "sub_category": "机构行为与情绪",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "positive",
+          "logic_impact": "传导环节2：美元信用受损及中美利差收窄预期，将提升人民币资产的相对吸引力，逻辑上驱动境外机构（FOREIGN_INSTITUTION_HOLDING_CHANGE）增加对中国国债的配置需求，这是影响债市供需和价格的关键传导节点。"
+        }
+      ]
+    }
+  },
+  {
+    "iteration": 4,
+    "factors": {
+      "primary": [
+        {
+          "code": "USD_INDEX",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "negative",
+          "logic_impact": "新闻核心事件，美元指数暴跌且储备地位下降，直接削弱美元资产吸引力，可能引发全球资本再配置。"
+        },
+        {
+          "code": "FED_RATE_EXPECTATION",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "negative",
+          "logic_impact": "新闻直接提及美联储可能降息及任命鸽派主席，强化了美国货币政策宽松预期。"
+        }
+      ],
+      "secondary": [
+        {
+          "code": "CN_US_SPREAD",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "negative",
+          "logic_impact": "由美联储降息预期（主因子）衍生，中美利差预期收窄，提升中国债券的相对吸引力。"
+        },
+        {
+          "code": "GLOBAL_LIQUIDITY_TRANSMISSION",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "positive",
+          "logic_impact": "由美联储宽松预期（主因子）传导，全球流动性环境趋于宽松，为国内债市提供外部流动性支持。"
+        },
+        {
+          "code": "RATE_CUT_EXPECTATION",
+          "category": "POLICY",
+          "sub_category": "货币政策工具操作",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "positive",
+          "logic_impact": "由外部宽松环境（次要因子）传导，国内货币政策自主性增强，市场对降准降息的预期可能升温。"
+        },
+        {
+          "code": "FUNDING_SENTIMENT",
+          "category": "MARKET",
+          "sub_category": "资金面与流动性",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "positive",
+          "logic_impact": "由国内外宽松预期（次要因子）共同作用，市场对资金面维持宽松的预期乐观，利好债市。"
+        }
+      ]
+    }
+  },
+  {
+    "iteration": 5,
+    "factors": {
+      "primary": [
+        {
+          "code": "USD_INDEX",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "negative",
+          "logic_impact": "新闻核心描述美元指数暴跌、储备地位下降，直接触发美元走弱预期。"
+        },
+        {
+          "code": "FED_RATE_EXPECTATION",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "negative",
+          "logic_impact": "新闻明确提及美联储放松政策、至少降息两次的预期，是影响全球资产定价的关键变量。"
+        }
+      ],
+      "secondary": [
+        {
+          "code": "GLOBAL_LIQUIDITY_TRANSMISSION",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "conceptual",
+          "direction": "positive",
+          "logic_impact": "美联储降息预期将导致全球美元流动性边际宽松，资金可能流向非美市场。"
+        },
+        {
+          "code": "CN_US_SPREAD",
+          "category": "NEWS",
+          "sub_category": "全球市场溢出",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "positive",
+          "logic_impact": "中美货币政策分化（美降息、中稳/紧）将导致中美利差走阔，提升中国债券的相对吸引力。"
+        },
+        {
+          "code": "FOREIGN_INSTITUTION_HOLDING_CHANGE",
+          "category": "MARKET",
+          "sub_category": "机构行为与情绪",
+          "is_new_discovery": false,
+          "type": "quantitative",
+          "direction": "positive",
+          "logic_impact": "基于利差和汇率预期，境外机构可能增加对中国国债的配置需求，形成买盘支撑。"
+        }
+      ]
+    }
+  }
+]

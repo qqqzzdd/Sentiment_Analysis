@@ -2,7 +2,7 @@ from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 import sqlite3
 import json
 from openai import OpenAI
@@ -11,6 +11,10 @@ from pathlib import Path
 from backend.config import DB_PATH, ANALYSIS_MODEL_PRIORITY, FACTOR_DEFINITIONS, get_all_factors
 from backend.yield_similarity import find_similar_periods, compute_multi_similarity
 from backend.yield_db import get_yield_series
+from backend.tools import NewsSearchTool
+from backend.tool_executors import NewsSearchExecutor
+from backend.factor_candidate_pool import get_candidate_pool
+from backend.factor_similarity import get_similarity_engine
 
 # DeepSeek API 配置
 DEEPSEEK_API_KEY = "sk-3cc0a4ab97b44814b44060d96ee2528c"
@@ -540,6 +544,80 @@ def get_factors_by_category(category: str):
     }
 
 
+@app.get("/api/search/news")
+def search_news(keyword: str, limit: int = Query(20, le=50)):
+    """
+    根据关键词搜索新闻
+
+    参数:
+        keyword: 搜索关键词
+        limit: 返回结果数量限制
+    """
+    if not keyword or len(keyword.strip()) < 1:
+        return {"error": "关键词不能为空", "news": []}
+
+    conn = get_db()
+    try:
+        # 构建查询，搜索标题和内容
+        query = """
+            SELECT n.id, n.title, n.publish_time, n.publish_date,
+                   COALESCE(a.direction, '中性') as direction,
+                   COALESCE(a.horizon, '短期') as horizon,
+                   COALESCE(a.reason, '待分析') as reason,
+                   COALESCE(a.model, 'default') as model
+            FROM news n
+            LEFT JOIN analysis a ON a.news_id = n.id
+                AND a.model = (
+                    SELECT model FROM analysis
+                    WHERE news_id = n.id
+                    ORDER BY CASE model
+                        {priority_cases}
+                        ELSE 999
+                    END
+                    LIMIT 1
+                )
+            WHERE n.title LIKE ? OR n.content LIKE ?
+            ORDER BY n.publish_date DESC, n.publish_time DESC
+            LIMIT ?
+        """
+
+        # 构建优先级映射
+        priority_cases = "".join(
+            [f"WHEN '{m}' THEN {i} " for i, m in enumerate(ANALYSIS_MODEL_PRIORITY)]
+        )
+        query = query.format(priority_cases=priority_cases)
+
+        cur = conn.cursor()
+        keyword_param = f"%{keyword.strip()}%"
+        cur.execute(query, (keyword_param, keyword_param, limit))
+
+        rows = cur.fetchall()
+
+        news_list = []
+        for row in rows:
+            news_list.append({
+                "id": row[0],
+                "title": row[1],
+                "publish_time": row[2],
+                "publish_date": row[3],
+                "direction": row[4],
+                "horizon": row[5],
+                "reason": row[6],
+                "model": row[7],
+            })
+
+        return {
+            "keyword": keyword,
+            "news": news_list,
+            "count": len(news_list),
+        }
+
+    except Exception as e:
+        return {"error": f"搜索失败: {str(e)}", "news": []}
+    finally:
+        conn.close()
+
+
 # ========== 聊天 API ==========
 
 class ChatMessage(BaseModel):
@@ -550,6 +628,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: List[ChatMessage]
     stream: bool = True
+    enable_tools: bool = False
 
 
 CHAT_SYSTEM_PROMPT = """你是一个专业的中国债券市场分析助手，擅长解读宏观经济数据、货币政策、债市行情等。
@@ -559,6 +638,35 @@ CHAT_SYSTEM_PROMPT = """你是一个专业的中国债券市场分析助手，�
 2. 分析新闻事件对债市的潜在影响
 3. 解释专业术语和市场逻辑
 4. 提供客观的市场分析，不提供具体的投资建议
+
+你可以使用工具来获取真实的金融新闻。当用户在查询新闻、事实、列表、最近发生的事件时，优先考虑使用工具。
+
+工具返回结果后：
+- 不要逐条复述新闻
+- 进行总结、归纳和重点提示
+- 如果工具没有结果，给出解释性回复，不要编造新闻
+
+回复要求：
+- 使用专业但易懂的语言
+- 结构清晰，可使用 Markdown 格式（标题、列表、加粗等）
+- 如涉及因果分析，使用"→"符号展示逻辑链
+- 保持客观中立，不做投资建议
+"""
+
+CHAT_SYSTEM_PROMPT_WITH_TOOLS = """你是一个专业的中国债券市场分析助手，擅长解读宏观经济数据、货币政策、债市行情等。
+
+你的职责：
+1. 解答用户关于债券市场、收益率、货币政策、宏观经济等方面的问题
+2. 分析新闻事件对债市的潜在影响
+3. 解释专业术语和市场逻辑
+4. 提供客观的市场分析，不提供具体的投资建议
+
+你可以使用工具来获取真实的金融新闻。当用户在查询新闻、事实、列表、最近发生的事件时，优先考虑使用工具。
+
+工具返回结果后：
+- 不要逐条复述新闻
+- 进行总结、归纳和重点提示
+- 如果工具没有结果，给出解释性回复，不要编造新闻
 
 回复要求：
 - 使用专业但易懂的语言
@@ -668,20 +776,153 @@ def get_forecast_history(limit: int = Query(30)):
     return {"history": history}
 
 
+# ========== 因子治理 API ==========
+
+@app.get("/api/factor-candidates")
+def get_factor_candidates(status: Optional[str] = None, limit: int = Query(50, le=100)):
+    """
+    获取因子候选列表
+
+    参数:
+        status: 状态过滤 (pending/reviewing/approved/rejected/merged)
+        limit: 返回数量限制
+    """
+    try:
+        pool = get_candidate_pool()
+        candidates = pool.get_candidates(status=status, limit=limit)
+        return {"candidates": candidates, "count": len(candidates)}
+    except Exception as e:
+        return {"error": f"获取候选列表失败: {str(e)}", "candidates": []}
+
+
+@app.get("/api/factor-candidates/stats")
+def get_factor_candidates_stats():
+    """获取因子候选池统计信息"""
+    try:
+        pool = get_candidate_pool()
+        stats = pool.get_statistics()
+        return stats
+    except Exception as e:
+        return {"error": f"获取统计信息失败: {str(e)}"}
+
+
+@app.get("/api/factor-candidates/review-queue")
+def get_review_queue():
+    """获取审核队列（按优先级排序）"""
+    try:
+        pool = get_candidate_pool()
+        candidates = pool.get_review_queue()
+        return {"candidates": candidates, "count": len(candidates)}
+    except Exception as e:
+        return {"error": f"获取审核队列失败: {str(e)}", "candidates": []}
+
+
+@app.post("/api/factor-candidates/{candidate_id}/review")
+def review_factor_candidate(
+    candidate_id: int,
+    action: str = Query(..., description="审核操作: approve/reject/merge"),
+    reviewer: str = Query(..., description="审核人"),
+    notes: Optional[str] = Query(None, description="审核备注")
+):
+    """
+    审核因子候选
+
+    参数:
+        candidate_id: 候选因子ID
+        action: 审核操作 (approve/reject/merge)
+        reviewer: 审核人
+        notes: 审核备注
+    """
+    try:
+        pool = get_candidate_pool()
+        success = pool.review_candidate(candidate_id, action, reviewer, notes)
+
+        if success:
+            return {"message": f"候选因子 {candidate_id} 审核完成", "action": action}
+        else:
+            return {"error": f"候选因子 {candidate_id} 审核失败"}
+
+    except Exception as e:
+        return {"error": f"审核失败: {str(e)}"}
+
+
+@app.get("/api/factor-similarity/check")
+def check_factor_similarity(
+    factor_text: str = Query(..., description="因子文本"),
+    top_k: int = Query(5, description="返回最相似的前k个结果")
+):
+    """
+    检查因子相似度
+
+    参数:
+        factor_text: 因子文本描述
+        top_k: 返回结果数量
+    """
+    try:
+        engine = get_similarity_engine()
+        results = engine.calculate_similarity(factor_text, top_k=top_k)
+
+        # 转换为前端友好的格式
+        formatted_results = []
+        for result in results:
+            formatted_results.append({
+                "factor_code": result.factor_code,
+                "factor_name": result.factor_name,
+                "similarity_score": result.similarity_score,
+                "cosine_similarity": result.cosine_similarity,
+                "keyword_overlap": result.keyword_overlap,
+                "category": result.category,
+                "subcategory": result.subcategory,
+                "factor_type": result.factor_type
+            })
+
+        recommendation = engine.get_similarity_threshold_recommendation(results)
+
+        return {
+            "query": factor_text,
+            "results": formatted_results,
+            "recommendation": recommendation
+        }
+
+    except Exception as e:
+        return {"error": f"相似度检查失败: {str(e)}"}
+
+
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
     """
     与 DeepSeek AI 进行对话
 
-    支持流式输出和非流式输出
+    支持流式输出和非流式输出，以及可选的工具调用
     """
+    # 选择系统提示
+    system_prompt = CHAT_SYSTEM_PROMPT_WITH_TOOLS if request.enable_tools else CHAT_SYSTEM_PROMPT
+
     # 构建消息列表
-    messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": system_prompt}]
     for msg in request.messages:
         messages.append({"role": msg.role, "content": msg.content})
 
+    # 工具定义（仅当启用工具时）
+    tools = None
+    if request.enable_tools:
+        news_tool = NewsSearchTool()
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": news_tool.name,
+                    "description": news_tool.description,
+                    "parameters": news_tool.parameters
+                }
+            }
+        ]
+
     if request.stream:
-        # 流式输出
+        # 流式输出（v1 阶段不支持工具调用时的流式）
+        if request.enable_tools:
+            return {"error": "Tool calling does not support streaming in v1"}
+
         async def generate():
             try:
                 response = deepseek_client.chat.completions.create(
@@ -712,18 +953,72 @@ async def chat(request: ChatRequest):
     else:
         # 非流式输出
         try:
+            # 第一次 API 调用（可能包含工具）
             response = deepseek_client.chat.completions.create(
                 model="deepseek-chat",
                 messages=messages,
                 temperature=0.7,
+                tools=tools,
+                tool_choice="auto" if request.enable_tools else None,
             )
-            return {
-                "content": response.choices[0].message.content,
-                "usage": {
-                    "prompt_tokens": response.usage.prompt_tokens,
-                    "completion_tokens": response.usage.completion_tokens,
-                    "total_tokens": response.usage.total_tokens,
+
+            assistant_message = response.choices[0].message
+            tool_calls = assistant_message.tool_calls if hasattr(assistant_message, 'tool_calls') else None
+
+            # 检查是否有工具调用
+            if request.enable_tools and tool_calls:
+                # 执行工具调用（v1 只支持单个工具）
+                tool_call = tool_calls[0]
+                tool_name = tool_call.function.name
+                tool_args = json.loads(tool_call.function.arguments)
+
+                # 执行工具
+                if tool_name == "search_news":
+                    executor = NewsSearchExecutor()
+                    tool_result = executor.execute(**tool_args)
+                else:
+                    return {"error": f"Unknown tool: {tool_name}"}
+
+                # 将工具结果注入到对话中
+                messages.append({
+                    "role": "assistant",
+                    "content": assistant_message.content or "",
+                    "tool_calls": [tool_call]
+                })
+                messages.append({
+                    "role": "tool",
+                    "content": tool_result.llm_input,
+                    "tool_call_id": tool_call.id
+                })
+
+                # 第二次 API 调用获取最终回复
+                final_response = deepseek_client.chat.completions.create(
+                    model="deepseek-chat",
+                    messages=messages,
+                    temperature=0.7,
+                )
+
+                return {
+                    "content": final_response.choices[0].message.content,
+                    "usage": {
+                        "prompt_tokens": (response.usage.prompt_tokens if response.usage else 0) +
+                                       (final_response.usage.prompt_tokens if final_response.usage else 0),
+                        "completion_tokens": (response.usage.completion_tokens if response.usage else 0) +
+                                          (final_response.usage.completion_tokens if final_response.usage else 0),
+                        "total_tokens": (response.usage.total_tokens if response.usage else 0) +
+                                      (final_response.usage.total_tokens if final_response.usage else 0),
+                    },
+                    "tool_result": tool_result.ui_payload  # 前端显示用
                 }
-            }
+            else:
+                # 无工具调用，直接返回结果
+                return {
+                    "content": assistant_message.content,
+                    "usage": {
+                        "prompt_tokens": response.usage.prompt_tokens if response.usage else 0,
+                        "completion_tokens": response.usage.completion_tokens if response.usage else 0,
+                        "total_tokens": response.usage.total_tokens if response.usage else 0,
+                    }
+                }
         except Exception as e:
             return {"error": str(e)}

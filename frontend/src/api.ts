@@ -153,6 +153,27 @@ export async function fetchFactorsByCategory(
   return r.json();
 }
 
+// ========== 搜索 API ==========
+
+export interface SearchNewsResponse {
+  keyword: string;
+  news: NewsItem[];
+  count: number;
+  error?: string;
+}
+
+export async function searchNews(
+  keyword: string,
+  limit: number = 20
+): Promise<SearchNewsResponse> {
+  const params = new URLSearchParams({
+    keyword: keyword.trim(),
+    limit: limit.toString(),
+  });
+  const r = await fetch(`${BASE}/search/news?${params}`);
+  return r.json();
+}
+
 // ========== 聊天 API ==========
 
 export interface ChatMessage {
@@ -168,6 +189,18 @@ export interface ChatResponse {
     total_tokens: number;
   };
   error?: string;
+  tool_result?: {
+    news?: {
+      id: number;
+      title: string;
+      summary: string;
+      date: string;
+      source: string;
+      url: string;
+      direction?: string;
+      horizon?: string;
+    }[];
+  };
 }
 
 // ========== Forecast Report API ==========
@@ -230,12 +263,14 @@ export async function fetchForecastHistory(limit: number = 30): Promise<Forecast
  * @param onChunk 每收到一个chunk时的回调
  * @param onDone 完成时的回调
  * @param onError 错误时的回调
+ * @param enableTools 是否启用工具调用
  */
 export async function sendChatMessageStream(
   messages: ChatMessage[],
   onChunk: (content: string) => void,
   onDone: () => void,
-  onError: (error: string) => void
+  onError: (error: string) => void,
+  enableTools: boolean = false
 ): Promise<void> {
   try {
     const response = await fetch(`${BASE}/chat`, {
@@ -246,6 +281,7 @@ export async function sendChatMessageStream(
       body: JSON.stringify({
         messages,
         stream: true,
+        enable_tools: enableTools,
       }),
     });
 
@@ -302,7 +338,8 @@ export async function sendChatMessageStream(
  * 发送聊天消息（非流式）
  */
 export async function sendChatMessage(
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  enableTools: boolean = false
 ): Promise<ChatResponse> {
   const response = await fetch(`${BASE}/chat`, {
     method: "POST",
@@ -312,6 +349,7 @@ export async function sendChatMessage(
     body: JSON.stringify({
       messages,
       stream: false,
+      enable_tools: enableTools,
     }),
   });
 

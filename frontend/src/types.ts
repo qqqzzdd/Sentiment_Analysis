@@ -111,3 +111,23 @@ export interface ForecastHistoryItem {
 export interface ForecastHistoryResponse {
   history: ForecastHistoryItem[];
 }
+
+// Tool-related types
+export interface NewsCard {
+  id: number;
+  title: string;
+  summary: string;
+  date: string;
+  source: string;
+  url: string;
+  direction?: string;
+  horizon?: string;
+}
+
+export interface ToolResultPayload {
+  news?: NewsCard[];
+}
+
+export interface ChatResponseWithTools extends ChatResponse {
+  tool_result?: ToolResultPayload;
+}

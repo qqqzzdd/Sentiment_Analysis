@@ -16,6 +16,8 @@ from backend.yield_db import (
     get_db_connection,
     get_yield_series,
 )
+from backend.factor_similarity import get_similarity_engine
+from backend.factor_candidate_pool import get_candidate_pool
 from backend.vector_store import get_faiss_store
 
 # ========== 模型配置 ==========
@@ -266,11 +268,12 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
 """
 
     # 构建完整prompt
-    prompt = f"""
+    prompt = (
+        f"""
 你是中国【宏观与债券市场】深度分析专家，擅长将实时新闻拆解为“事件标签”，并结合历史相似行情进行债市收益率的涨跌概率推演。
 
 任务：
-基于以下新闻内容，识别事件标签，分析新闻对【{period}期中国国债收益率】的短期、中期、长期方向判断及涨跌 bp 概率预测，并基于输入的新闻，提取影响债市的关键因子，构建【事件 -> 传导环节 -> 债市影响】的因果逻辑链，
+基于以下新闻内容，识别事件标签，分析新闻对【{period}期中国国债收益率】的短期、中期、长期方向判断及涨跌 bp 概率预测，并基于输入的新闻，提取影响债市的关键因子，并区分“主因子”与“次要因子”，构建【事件 -> 主因子 -> 次要因子 -> 债市影响】的因果逻辑链，
 
 当前新闻：
 标题：{news_info.get("title", "")}
@@ -286,24 +289,64 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
 
 
 关于原因(reason)编写规范：
-- 显性化逻辑链：必须采用 "[触发事件] → [环节 1] (→ [环节 2] → ... → [环节 n]) → [债市结论]"的显性化链条格式。
+- 显性化逻辑链：必须采用 "[触发事件] → [二级维度：传导环节1]→ [环节 2] → ... → [环节 n]) → [债市结论]"的显性化链条格式。
 - 环节数量要求：
     - 若传导路径直接，仅需 1 个中间环节；
     - 若逻辑复杂（如：关税→出口预期→货币政策→流动性），必须完整展示 2-3 个核心中间环节 。
 - 投研风格：语言简练专业，偏向“投研记录”，字数严控在 120 字以内,优先使用‘逻辑传导’而非‘情感描述’.
 - 严禁建议：保持中立客观，禁止直接提供任何投资操作建议.
 
-因子提取规则(factors):
-- 【重要】只能从以下预定义因子列表中选择，禁止自创因子代码！
-- 四维分类：每个因子归属于 MACRO、POLICY、MARKET、NEWS 四大类之一
-- 类型标注：
-    1. 'quantitative'：具备明确数值或标准化统计属性的量化因子
-    2. 'conceptual'：非量化的概念性、预期性或情绪因子
-- code 字段必须使用下方列表中的英文代码（如 CPI、PPI、MANUFACTURING_PMI 等）
-- 逻辑绑定：提取的因子必须在 'reason' 的逻辑链中作为核心节点出现
+ 【强制匹配协议 v2.0】
 
-【预定义因子列表】（只能从此列表中选择）：
-""" + get_factor_prompt_text() + """
+因子提取规则(factors):
+1. **标准因子强匹配（最高优先级）**：
+   - 模型必须首先遍历127个标准因子计算语义相似度
+   - 相似度≥0.85：直接匹配该标准因子
+   - 相似度0.70-0.84：标记为"需要人工确认"
+   - 相似度<0.70：允许创建新因子候选
+
+2. **语义一致性要求**：
+   - 即便表述不同，只要经济含义相同必须复用（如"资金面紧张"="流动性短缺"）
+   - 禁止创建同义词变体
+   - 重点关注因子的结构性影响而非表面表述
+
+3. **新因子候选标准（严格限制）**：
+   - 必须是可重复的经济结构性变量
+   - 不能是一次性事件或临时现象
+   - 需要提供明确的逻辑影响链
+   - 自动进入候选池，等待人工审核
+
+4. **技术实现**：
+   - 使用text2vec-large-chinese模型计算语义相似度
+   - 结合关键词重合度进行综合评分（70%语义 + 30%关键词）
+   - 相似度缓存机制提升性能
+
+5. **类型标注**：
+   - 'quantitative'：具备明确数值或标准化统计属性的量化因子
+   - 'conceptual'：非量化的概念性、预期性或情绪因子
+
+6. **命名规范**：
+   - 使用英文大写加下划线，如 'DATA_ASSET_ENTRY'
+   - code字段必须使用下方列表中的英文代码，或新候选因子代码
+
+7. **逻辑绑定**：
+   - 提取的因子必须在'reason'的逻辑链中作为核心节点出现
+
+因子层级定义（必须严格遵守）：
+1. 主因子 (Primary Factors)：
+   - 定义：由新闻文本直接触发的变量（如：新闻提到“央行降准”，主因子即为 RRR_CUT）。
+   - 来源：必须与新闻内容高度直接相关。
+2. 次要因子 (Secondary Factors）：
+   - 定义：由主因子衍生出的传导环节变量（如：降准导致“流动性增加”，次要因子即为 LIQUIDITY_ABUNDANCE）。
+   - 来源：基于金融逻辑推导出的中间变量，属于传导链条上的节点 。
+
+
+
+
+【预定义因子列表】（二级维度及其参考因子）：
+"""
+        + get_factor_prompt_text()
+        + """
 
 预测颗粒度 (predictions) 
 - 多维覆盖：必须给出天（daily）、周（weekly）、月（monthly）的涨跌 BP 概率预测。
@@ -320,16 +363,31 @@ JSON 输出格式（严格遵守）：
 {{
   "direction": "利多 | 利空 | 中性",
   "horizon": "短期 | 中期 | 长期",
-  "reason": "格式：[事件] → [传导环节] → [债市结论]",
-  "factors": [
+  "reason": "格式：[事件] → → [主因子] → [次要因子1] → [次要因子2] → [债市结论]",
+  "factors": {{
+    "primary": [ // 与文本直接相关的核心因子
     {{
       "code": "FACTOR_CODE",
       "category": "MACRO | POLICY | MARKET | NEWS",
+      "sub_category": "必须属于预定义的二级维度名称",
+      "is_new_discovery": true, // 若为库外新增因子则为 true
       "type": "quantitative | conceptual",
       "direction": "positive | negative | neutral",
-      "logic_impact": "简述该因子在推理链中如何驱动收益率变动"
+      "logic_impact": "描述其作为直接触发变量的作用"
     }}
-  ],
+   ],
+    "secondary": [ // 传导链上的间接因子
+      {{
+        "code": "FACTOR_CODE",
+        "category": "MACRO | POLICY | MARKET | NEWS",
+        "sub_category": "二级维度名称",
+        "is_new_discovery": true, // 若为库外新增因子则为 true
+        "type": "quantitative | conceptual",
+        "direction": "positive | negative | neutral",
+        "logic_impact": "描述其作为中间传导变量的作用"
+      }}
+    ]
+  }},
   "predictions": {{
     "daily": {{
       "up_probability": 0.0,
@@ -353,15 +411,24 @@ JSON 输出格式（严格遵守）：
 }}
 
 """
+    )
 
+    response_text = ""
     try:
-        response = client.chat.completions.create(
+        response = deepseek_client.chat.completions.create(
             model="deepseek-chat",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=1.0,
+            messages=messages,
+            temperature=0.1,
         )
 
         response_text = response.choices[0].message.content
+
+        # 检查响应是否为空
+        if not response_text:
+            raise ValueError("AI响应为空")
+
+        # 确保response_text是字符串类型
+        response_text = str(response_text)
 
         # 提取JSON部分
         if "```json" in response_text:

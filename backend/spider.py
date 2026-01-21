@@ -26,7 +26,7 @@ def save_news(data, path: Path | None = None):
         for item in data:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
-
+6
 def get_all_detail_ids():
     options = webdriver.ChromeOptions()
     options.add_argument("--disable-blink-features=AutomationControlled")

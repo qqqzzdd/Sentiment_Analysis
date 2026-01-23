@@ -198,7 +198,7 @@ def ingest_news(conn, store) -> list:
                 news_hash,
             ),
         )
-        store.add(news_id, f"{news.get('title','')} {news.get('content','')}")
+        store.add(news_id, f"{news.get('title', '')} {news.get('content', '')}")
         news_list.append(news_id)
 
     conn.commit()

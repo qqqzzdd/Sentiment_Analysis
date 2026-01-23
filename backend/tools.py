@@ -16,6 +16,7 @@ class ToolResult(BaseModel):
     - llm_input: Compressed natural language summary for LLM
     - ui_payload: Dedicated data structure for frontend display
     """
+
     raw: Dict[str, Any]
     llm_input: str
     ui_payload: Dict[str, Any]
@@ -70,26 +71,26 @@ class NewsSearchTool(Tool):
             "properties": {
                 "keyword": {
                     "type": "string",
-                    "description": "Search keyword or phrase"
+                    "description": "Search keyword or phrase",
                 },
                 "date": {
                     "type": ["string", "null"],
-                    "description": "Date in YYYY-MM-DD format or 'yesterday'. If null, search all dates."
+                    "description": "Date in YYYY-MM-DD format or 'yesterday'. If null, search all dates.",
                 },
                 "factors": {
                     "type": ["array", "null"],
                     "items": {"type": "string"},
-                    "description": "List of factor codes to filter by. If null, no factor filtering."
+                    "description": "List of factor codes to filter by. If null, no factor filtering.",
                 },
                 "limit": {
                     "type": "integer",
                     "description": "Maximum number of results to return",
                     "default": 5,
                     "minimum": 1,
-                    "maximum": 10
-                }
+                    "maximum": 10,
+                },
             },
-            "required": ["keyword"]
+            "required": ["keyword"],
         }
 
     def execute(self, **kwargs) -> ToolResult:

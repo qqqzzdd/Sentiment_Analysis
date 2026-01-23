@@ -5,6 +5,11 @@ import type {
   SimilarPeriod,
   MultiSimilarityResult,
   NewsYieldData,
+  FactorCandidate,
+  CandidatesResponse,
+  CandidatesStats,
+  ReviewAction,
+  ReviewResponse,
 } from "./types";
 
 const BASE = "http://127.0.0.1:8000/api";
@@ -27,6 +32,20 @@ export async function fetchNewsByDate(date: string): Promise<NewsItem[]> {
 
 export async function fetchNewsById(id: number): Promise<NewsItem> {
   const r = await fetch(`${BASE}/news/${id}`);
+  return r.json();
+}
+
+export interface AnalyzeResponse {
+  success: boolean;
+  message?: string;
+  analysis?: any;
+  error?: string;
+}
+
+export async function analyzeNews(newsId: number, period: string = "10年"): Promise<AnalyzeResponse> {
+  const r = await fetch(`${BASE}/news/${newsId}/analyze?period=${period}`, {
+    method: "POST",
+  });
   return r.json();
 }
 
@@ -354,4 +373,44 @@ export async function sendChatMessage(
   });
 
   return response.json();
+}
+
+// ========== Factor Candidates API ==========
+
+export async function fetchFactorCandidates(
+  status?: string,
+  page: number = 1,
+  limit: number = 20
+): Promise<CandidatesResponse> {
+  const params = new URLSearchParams();
+  if (status) params.append('status', status);
+  params.append('page', page.toString());
+  params.append('limit', limit.toString());
+
+  const r = await fetch(`${BASE}/factor-candidates?${params}`);
+  return r.json();
+}
+
+export async function fetchCandidatesStats(): Promise<CandidatesStats> {
+  const r = await fetch(`${BASE}/factor-candidates/stats`);
+  return r.json();
+}
+
+export async function fetchReviewQueue(): Promise<FactorCandidate[]> {
+  const r = await fetch(`${BASE}/factor-candidates/review-queue`);
+  return r.json();
+}
+
+export async function reviewFactorCandidate(
+  candidateId: number,
+  action: ReviewAction
+): Promise<ReviewResponse> {
+  const r = await fetch(`${BASE}/factor-candidates/${candidateId}/review`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(action),
+  });
+  return r.json();
 }

@@ -20,8 +20,13 @@ class NewsSearchExecutor:
     def __init__(self):
         self.db_path = DB_PATH
 
-    def execute(self, keyword: str, date: Optional[str] = None,
-                factors: Optional[List[str]] = None, limit: int = 5) -> ToolResult:
+    def execute(
+        self,
+        keyword: str,
+        date: Optional[str] = None,
+        factors: Optional[List[str]] = None,
+        limit: int = 5,
+    ) -> ToolResult:
         """
         Execute news search with the given parameters.
 
@@ -49,7 +54,9 @@ class NewsSearchExecutor:
             # Date filter
             if date:
                 if date.lower() == "yesterday":
-                    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+                    yesterday = (datetime.now() - timedelta(days=1)).strftime(
+                        "%Y-%m-%d"
+                    )
                     conditions.append("n.publish_date = ?")
                     params.append(yesterday)
                 else:
@@ -113,7 +120,9 @@ class NewsSearchExecutor:
                     "title": row[1],
                     "publish_time": row[2],
                     "publish_date": row[3],
-                    "content": row[4][:200] + "..." if len(row[4]) > 200 else row[4],  # Truncate content
+                    "content": row[4][:200] + "..."
+                    if len(row[4]) > 200
+                    else row[4],  # Truncate content
                     "direction": row[5],
                     "horizon": row[6],
                     "reason": row[7],
@@ -127,7 +136,7 @@ class NewsSearchExecutor:
                 "date": date,
                 "factors": factors,
                 "limit": limit,
-                "results": news_list
+                "results": news_list,
             }
 
             # LLM input summary
@@ -165,17 +174,13 @@ class NewsSearchExecutor:
                         "source": "金融新闻",  # Could be enhanced with actual source
                         "url": f"/news/{item['id']}",  # Frontend route
                         "direction": item["direction"],
-                        "horizon": item["horizon"]
+                        "horizon": item["horizon"],
                     }
                     for item in news_list
                 ]
             }
 
-            return ToolResult(
-                raw=raw,
-                llm_input=llm_input,
-                ui_payload=ui_payload
-            )
+            return ToolResult(raw=raw, llm_input=llm_input, ui_payload=ui_payload)
 
         finally:
             conn.close()

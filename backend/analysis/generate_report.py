@@ -63,12 +63,15 @@ def get_news_data(trade_date: str) -> List[str]:
     conn = get_db_connection()
     try:
         cur = conn.cursor()
-        cur.execute("""
+        cur.execute(
+            """
             SELECT content
             FROM news
             WHERE publish_date = ?
             ORDER BY publish_time DESC
-        """, (trade_date,))
+        """,
+            (trade_date,),
+        )
         rows = cur.fetchall()
         return [row[0] for row in rows]
     except Exception as e:
@@ -92,12 +95,15 @@ def get_yield_data(start_date: str, end_date: str) -> Dict[str, List[Dict[str, f
     conn = get_db_connection()
     try:
         cur = conn.cursor()
-        cur.execute("""
+        cur.execute(
+            """
             SELECT period, date, value
             FROM yield_data
             WHERE date BETWEEN ? AND ?
             ORDER BY date, period
-        """, (start_date, end_date))
+        """,
+            (start_date, end_date),
+        )
         rows = cur.fetchall()
 
         data = {}
@@ -114,7 +120,9 @@ def get_yield_data(start_date: str, end_date: str) -> Dict[str, List[Dict[str, f
         conn.close()
 
 
-def construct_prompt(news_texts: List[str], yield_data: Dict[str, List[Dict[str, float]]]) -> str:
+def construct_prompt(
+    news_texts: List[str], yield_data: Dict[str, List[Dict[str, float]]]
+) -> str:
     """
     Construct the LLM prompt from news and yield data.
 
@@ -125,7 +133,9 @@ def construct_prompt(news_texts: List[str], yield_data: Dict[str, List[Dict[str,
     Returns:
         Formatted prompt string.
     """
-    news_section = "\n".join(f"- {text[:200]}..." for text in news_texts[:5])  # Limit to 5 news items
+    news_section = "\n".join(
+        f"- {text[:200]}..." for text in news_texts[:5]
+    )  # Limit to 5 news items
 
     yield_section = ""
     for period, points in yield_data.items():
@@ -179,22 +189,22 @@ def call_llm(prompt: str) -> str:
             "fall_prob": 0.45,
             "rise_bp": 3,
             "fall_bp": -2,
-            "reason": "基于新闻分析，市场情绪偏向乐观"
+            "reason": "基于新闻分析，市场情绪偏向乐观",
         },
         "week": {
             "rise_prob": 0.60,
             "fall_prob": 0.40,
             "rise_bp": 8,
             "fall_bp": -5,
-            "reason": "周度趋势显示上行压力"
+            "reason": "周度趋势显示上行压力",
         },
         "month": {
             "rise_prob": 0.65,
             "fall_prob": 0.35,
             "rise_bp": 15,
             "fall_bp": -10,
-            "reason": "月度宏观因素支撑上涨预期"
-        }
+            "reason": "月度宏观因素支撑上涨预期",
+        },
     }
 
     return json.dumps(mock_response, ensure_ascii=False)
@@ -227,8 +237,13 @@ def validate_prediction(json_str: str) -> Optional[Dict]:
         return None
 
 
-def save_forecast(trade_date: str, model_name: str, prompt_version: str,
-                  forecast_type: str, prediction: Dict) -> bool:
+def save_forecast(
+    trade_date: str,
+    model_name: str,
+    prompt_version: str,
+    forecast_type: str,
+    prediction: Dict,
+) -> bool:
     """
     Save forecast result to database, avoiding duplicates.
 
@@ -247,20 +262,32 @@ def save_forecast(trade_date: str, model_name: str, prompt_version: str,
         cur = conn.cursor()
 
         # Check if forecast already exists
-        cur.execute("""
+        cur.execute(
+            """
             SELECT id FROM forecast_report
             WHERE trade_date = ? AND model_name = ? AND prompt_version = ? AND forecast_type = ?
-        """, (trade_date, model_name, prompt_version, forecast_type))
+        """,
+            (trade_date, model_name, prompt_version, forecast_type),
+        )
 
         if cur.fetchone():
             logger.info(f"Forecast already exists for {trade_date} {forecast_type}")
             return True
 
         # Insert new forecast
-        cur.execute("""
+        cur.execute(
+            """
             INSERT INTO forecast_report (trade_date, model_name, prompt_version, forecast_type, prediction, created_at)
             VALUES (?, ?, ?, ?, ?, datetime('now'))
-        """, (trade_date, model_name, prompt_version, forecast_type, json.dumps(prediction, ensure_ascii=False)))
+        """,
+            (
+                trade_date,
+                model_name,
+                prompt_version,
+                forecast_type,
+                json.dumps(prediction, ensure_ascii=False),
+            ),
+        )
 
         conn.commit()
         logger.info(f"Saved forecast for {trade_date} {forecast_type}")
@@ -296,6 +323,7 @@ def main() -> None:
     # Assuming we need T-20 to T, but adjust dates accordingly
     # For simplicity, get last 21 days
     import datetime
+
     date_obj = datetime.datetime.strptime(trade_date, "%Y-%m-%d")
     start_date = (date_obj - datetime.timedelta(days=20)).strftime("%Y-%m-%d")
     yield_data = get_yield_data(start_date, trade_date)
@@ -315,8 +343,13 @@ def main() -> None:
     # Save forecasts
     for forecast_type in ["day", "week", "month"]:
         if forecast_type in prediction:
-            success = save_forecast(trade_date, MODEL_NAME, PROMPT_VERSION,
-                                  forecast_type, prediction[forecast_type])
+            success = save_forecast(
+                trade_date,
+                MODEL_NAME,
+                PROMPT_VERSION,
+                forecast_type,
+                prediction[forecast_type],
+            )
             if not success:
                 logger.error(f"Failed to save {forecast_type} forecast")
 

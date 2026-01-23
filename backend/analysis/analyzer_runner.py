@@ -16,13 +16,13 @@ project_root = Path(__file__).resolve().parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from backend.analyzer import (
+from backend.analyzer import (  # noqa: E402
     analyze_bond_yield,
     MODEL_NAME as ANALYZER_MODEL_NAME,
 )
-from backend.config import get_factor_codes
-from backend.factor_similarity import get_similarity_engine
-from backend.factor_candidate_pool import get_candidate_pool
+from backend.config import get_factor_codes  # noqa: E402
+from backend.factor_similarity import get_similarity_engine  # noqa: E402
+from backend.factor_candidate_pool import get_candidate_pool  # noqa: E402
 
 
 def get_default_analysis():
@@ -55,10 +55,29 @@ def get_default_analysis():
 
 
 # ---------- 保存分析结果 ----------
+def convert_numpy_types(obj):
+    """递归转换numpy类型为Python原生类型"""
+    import numpy as np
+
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, (np.integer, np.int32, np.int64)):
+        return int(obj)
+    elif isinstance(obj, (np.floating, np.float32, np.float64)):
+        return float(obj)
+    elif isinstance(obj, dict):
+        return {k: convert_numpy_types(v) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return [convert_numpy_types(item) for item in obj]
+    else:
+        return obj
+
 def save_analysis_result(conn, news_id: int, analysis: dict):
     """保存分析结果到数据库，集成相似度检查和候选池管理"""
     cur = conn.cursor()
-    predictions_json = json.dumps(analysis.get("predictions", {}), ensure_ascii=False)
+    # 转换numpy类型为Python原生类型，确保JSON序列化成功
+    predictions = convert_numpy_types(analysis.get("predictions", {}))
+    predictions_json = json.dumps(predictions, ensure_ascii=False)
 
     cur.execute(
         """
@@ -83,23 +102,54 @@ def save_analysis_result(conn, news_id: int, analysis: dict):
 
     # 处理因子
     factors = analysis.get("factors") or []
-    factors_flat = []
+    factors_with_types = []
 
-    # 展平主因子和次要因子
+    # 保留主因子和次要因子的类型信息
     if isinstance(factors, dict):
-        factors_flat.extend(factors.get("primary", []))
-        factors_flat.extend(factors.get("secondary", []))
+        # 添加主要因子
+        for f in factors.get("primary", []):
+            if type(f) is dict:
+                f_copy = dict(f)  # 使用dict()替代.copy()
+                f_copy["factor_type"] = "primary"
+                factors_with_types.append(f_copy)
+            elif type(f) is str:
+                factors_with_types.append({"code": f, "factor_type": "primary"})
+
+        # 添加次要因子
+        for f in factors.get("secondary", []):
+            if type(f) is dict:
+                f_copy = dict(f)  # 使用dict()替代.copy()
+                f_copy["factor_type"] = "secondary"
+                factors_with_types.append(f_copy)
+            elif type(f) is str:
+                factors_with_types.append({"code": f, "factor_type": "secondary"})
     else:
-        factors_flat = factors
+        # 兼容旧格式，默认都设为primary
+        for f in factors:
+            if type(f) is dict:
+                f_copy = dict(f)  # 使用dict()替代.copy()
+                f_copy["factor_type"] = "primary"
+                factors_with_types.append(f_copy)
+            elif type(f) is str:
+                factors_with_types.append({"code": f, "factor_type": "primary"})
 
     valid_factor_codes = get_factor_codes()  # 获取预定义因子代码集合
 
-    for f in factors_flat:
-        factor_code = f.get("code")
+    for f in factors_with_types:
+        if type(f) is str:
+            # 如果是字符串，假设是因子代码
+            factor_code = f
+            factor_data = {}
+        elif type(f) is dict:
+            factor_code = f.get("code")
+            factor_data = f
+        else:
+            continue
+
         if not factor_code:
             continue
 
-        is_new_discovery = f.get("is_new_discovery", False)
+        is_new_discovery = factor_data.get("is_new_discovery", False)
 
         if factor_code in valid_factor_codes and not is_new_discovery:
             # 标准因子，直接保存
@@ -107,118 +157,151 @@ def save_analysis_result(conn, news_id: int, analysis: dict):
             factor_row = cur.fetchone()
             if factor_row:
                 factor_id = factor_row[0]
-                logic_impact = f.get("logic_impact") or f.get("driver") or ""
+                logic_impact = (
+                    factor_data.get("logic_impact") or factor_data.get("driver") or ""
+                )
 
                 cur.execute(
                     """
-                    INSERT OR REPLACE INTO news_factor
-                    (news_id, factor_id, direction, driver, evidence, model, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT OR REPLACE INTO news_factor
+        (news_id, factor_id, direction, driver, evidence, model, factor_type, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         news_id,
                         factor_id,
-                        f.get("direction"),
+                        factor_data.get("direction"),
                         logic_impact,
-                        f.get("evidence") or logic_impact,
+                        factor_data.get("evidence") or logic_impact,
                         analysis.get("model") or "default",
+                        factor_data.get("factor_type", "primary"),  # 添加因子类型
                         datetime.now().isoformat(),
                     ),
                 )
-                print(f"✅ 保存标准因子: {factor_code}")
+                print(f"保存标准因子: {factor_code}")
         else:
             # 新因子候选，进行相似度检查
-            print(f"🔍 检查新因子候选: {factor_code}")
+            print(f"检查新因子候选: {factor_code}")
 
             # 构建因子文本用于相似度计算
-            factor_text = f"{f.get('name', '')} {factor_code}"
-            similarity_results = similarity_engine.calculate_similarity(factor_text, top_k=3)
+            factor_text = f"{factor_data.get('name', '')} {factor_code}"
+            similarity_results = similarity_engine.calculate_similarity(
+                factor_text, top_k=3
+            )
 
             # 获取推荐操作
-            recommendation = similarity_engine.get_similarity_threshold_recommendation(similarity_results)
+            recommendation = similarity_engine.get_similarity_threshold_recommendation(
+                similarity_results
+            )
 
-            if recommendation['recommended_action'] == 'direct_match':
+            if recommendation["recommended_action"] == "direct_match":
                 # 高相似度，直接匹配现有因子
-                best_match = recommendation['best_match']
-                print(f"🎯 高相似度匹配: {factor_code} → {best_match.factor_code}")
+                best_match = recommendation["best_match"]
+                print(f"高相似度匹配: {factor_code} -> {best_match.factor_code}")
 
                 # 使用匹配的因子
-                cur.execute("SELECT id FROM factor WHERE code = ?", (best_match.factor_code,))
+                cur.execute(
+                    "SELECT id FROM factor WHERE code = ?", (best_match.factor_code,)
+                )
                 factor_row = cur.fetchone()
                 if factor_row:
                     factor_id = factor_row[0]
-                    logic_impact = f.get("logic_impact") or f.get("driver") or ""
-
+                    logic_impact = (
+                        factor_data.get("logic_impact")
+                        or factor_data.get("driver")
+                        or ""
+                    )
                     cur.execute(
                         """
+
                         INSERT OR REPLACE INTO news_factor
-                        (news_id, factor_id, direction, driver, evidence, model, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        (news_id, factor_id, direction, driver, evidence, model, factor_type, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             news_id,
                             factor_id,
-                            f.get("direction"),
+                            factor_data.get("direction"),
                             logic_impact,
-                            f.get("evidence") or logic_impact,
+                            factor_data.get("evidence") or logic_impact,
                             analysis.get("model") or "default",
+                            factor_data.get("factor_type", "primary"),  # 添加因子类型
                             datetime.now().isoformat(),
                         ),
                     )
 
-            elif recommendation['recommended_action'] == 'create_candidate':
+            elif recommendation["recommended_action"] == "create_candidate":
                 # 低相似度，创建候选因子
-                print(f"📝 创建候选因子: {factor_code}")
+                print(f"创建候选因子: {factor_code}")
 
                 # 提交到候选池
                 candidate_data = {
-                    'code': factor_code,
-                    'name': f.get('name', factor_code),
-                    'category': f.get('category', 'MACRO'),
-                    'subcategory': f.get('sub_category'),
-                    'type': f.get('type', 'conceptual'),
-                    'logic_impact': f.get('logic_impact', ''),
+                    "code": factor_code,
+                    "name": factor_data.get("name", factor_code),
+                    "category": factor_data.get("category", "MACRO"),
+                    "subcategory": factor_data.get("sub_category"),
+                    "type": factor_data.get("type", "conceptual"),
+                    "logic_impact": factor_data.get("logic_impact", ""),
                 }
 
-                extracted_text = f"{analysis.get('title', '')} {analysis.get('content', '')[:200]}"
+                extracted_text = (
+                    f"{analysis.get('title', '')} {analysis.get('content', '')[:200]}"
+                )
                 candidate = candidate_pool.submit_candidate(
-                    candidate_data, news_id, extracted_text, analysis.get("model") or ANALYZER_MODEL_NAME
+                    candidate_data,
+                    news_id,
+                    extracted_text,
+                    analysis.get("model") or ANALYZER_MODEL_NAME,
                 )
 
-                print(f"✅ 候选因子已提交: {candidate.code} (ID: {candidate.id})")
+                print(f"候选因子已提交: {candidate.code} (ID: {candidate.id})")
 
             else:
                 # 中等相似度，需要人工确认 - 先保存为候选
-                print(f"🤔 需要人工确认: {factor_code}")
+                print(f"需要人工确认: {factor_code}")
 
                 candidate_data = {
-                    'code': factor_code,
-                    'name': f.get('name', factor_code),
-                    'category': f.get('category', 'MACRO'),
-                    'subcategory': f.get('sub_category'),
-                    'type': f.get('type', 'conceptual'),
-                    'logic_impact': f.get('logic_impact', ''),
+                    "code": factor_code,
+                    "name": factor_data.get("name", factor_code),
+                    "category": factor_data.get("category", "MACRO"),
+                    "subcategory": factor_data.get("sub_category"),
+                    "type": factor_data.get("type", "conceptual"),
+                    "logic_impact": factor_data.get("logic_impact", ""),
                 }
 
-                extracted_text = f"{analysis.get('title', '')} {analysis.get('content', '')[:200]}"
+                extracted_text = (
+                    f"{analysis.get('title', '')} {analysis.get('content', '')[:200]}"
+                )
                 candidate = candidate_pool.submit_candidate(
-                    candidate_data, news_id, extracted_text, analysis.get("model") or ANALYZER_MODEL_NAME
+                    candidate_data,
+                    news_id,
+                    extracted_text,
+                    analysis.get("model") or ANALYZER_MODEL_NAME,
                 )
 
-                print(f"✅ 待审核候选因子已提交: {candidate.code} (ID: {candidate.id})")
+                print(f"待审核候选因子已提交: {candidate.code} (ID: {candidate.id})")
 
     # 保存因子
     factors = analysis.get("factors") or []
     valid_factor_codes = get_factor_codes()  # 获取预定义因子代码集合
 
     for f in factors:
-        factor_code = f.get("code")
+        if isinstance(f, str):
+            # 如果是字符串，假设是因子代码
+            factor_code = f
+            factor_data = {}
+        elif isinstance(f, dict):
+            factor_code = f.get("code")
+            factor_data = f
+        else:
+            continue
+
         if not factor_code:
             continue
 
         # 验证因子是否在预定义列表中
         if factor_code not in valid_factor_codes:
-            print(f"⚠️  因子 {factor_code} 不在预定义列表中，跳过")
+            print(f"因子 {factor_code} 不在预定义列表中，跳过")
             continue
 
         # 查找预定义因子
@@ -226,26 +309,29 @@ def save_analysis_result(conn, news_id: int, analysis: dict):
         factor_row = cur.fetchone()
         if not factor_row:
             # 如果因子不存在（理论上不应该发生，因为已经预初始化了）
-            print(f"⚠️  因子 {factor_code} 未找到，跳过")
+            print(f"因子 {factor_code} 未找到，跳过")
             continue
 
         factor_id = factor_row[0]
-        logic_impact = f.get("logic_impact") or f.get("driver") or ""
-        evidence = f.get("evidence") or logic_impact
+        logic_impact = (
+            factor_data.get("logic_impact") or factor_data.get("driver") or ""
+        )
+        evidence = factor_data.get("evidence") or logic_impact
 
         cur.execute(
             """
             INSERT OR REPLACE INTO news_factor
-            (news_id, factor_id, direction, driver, evidence, model, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (news_id, factor_id, direction, driver, evidence, model, factor_type, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 news_id,
                 factor_id,
-                f.get("direction"),
+                factor_data.get("direction"),
                 logic_impact,
                 evidence,
                 analysis.get("model") or "default",
+                factor_data.get("factor_type", "primary"),  # 添加因子类型
                 datetime.now().isoformat(),
             ),
         )
@@ -283,7 +369,7 @@ def analyze_news_batch(conn, news_list: list, max_analysis_count: int) -> tuple:
 
                 analysis_count += 1
             except Exception as e:
-                print(f"⚠️  分析失败 news_id={news_id}: {e}")
+                print(f"分析失败 news_id={news_id}: {e}")
                 analysis = {
                     "direction": "中性",
                     "horizon": "短期",
@@ -302,8 +388,13 @@ def analyze_news_batch(conn, news_list: list, max_analysis_count: int) -> tuple:
     return analysis_count, skipped_count, default_count
 
 
-def run_analysis_batch(news_list: list, max_count: int = 10, db_path: str = "data/News.db"):
+def run_analysis_batch(
+    news_list: list, max_count: int = 10, db_path: str = "data/News.db"
+):
     """独立运行新闻分析批处理"""
+    # 初始化候选池，确保表存在
+    get_candidate_pool()
+
     conn = sqlite3.connect(db_path)
     try:
         analysis_count, skipped_count, default_count = analyze_news_batch(

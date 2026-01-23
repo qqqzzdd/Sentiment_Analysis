@@ -26,7 +26,10 @@ def save_news(data, path: Path | None = None):
         for item in data:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
+
 6
+
+
 def get_all_detail_ids():
     options = webdriver.ChromeOptions()
     options.add_argument("--disable-blink-features=AutomationControlled")
@@ -148,7 +151,7 @@ def parse_detail(news_id):
 def crawl():
     # 获取单例 FaissStore
     store = get_faiss_store()
-    
+
     # 用 FaissStore.id_set 代替 seen_ids
     seen_ids = store.id_set
     print(f"📦 已抓取 {len(seen_ids)} 条历史新闻")

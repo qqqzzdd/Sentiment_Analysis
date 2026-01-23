@@ -8,13 +8,20 @@ import json
 from openai import OpenAI
 from backend.vector_store import get_faiss_store
 from pathlib import Path
-from backend.config import DB_PATH, ANALYSIS_MODEL_PRIORITY, FACTOR_DEFINITIONS, get_all_factors
+from backend.config import (
+    DB_PATH,
+    ANALYSIS_MODEL_PRIORITY,
+    FACTOR_DEFINITIONS,
+    get_all_factors,
+)
 from backend.yield_similarity import find_similar_periods, compute_multi_similarity
 from backend.yield_db import get_yield_series
 from backend.tools import NewsSearchTool
 from backend.tool_executors import NewsSearchExecutor
 from backend.factor_candidate_pool import get_candidate_pool
 from backend.factor_similarity import get_similarity_engine
+from backend.analyzer import analyze_bond_yield
+from backend.analysis.analyzer_runner import save_analysis_result
 
 # DeepSeek API 配置
 DEEPSEEK_API_KEY = "sk-3cc0a4ab97b44814b44060d96ee2528c"
@@ -50,15 +57,13 @@ def get_db():
 
 # ---------- API ----------
 
+
 @app.on_event("startup")
 def load_faiss_on_startup():
     print("[STARTUP] loading FaissStore...")
     store = get_faiss_store()
-    print(
-        f"[STARTUP] FaissStore loaded | "
-        f"vectors={store.size()}, dim={store.dim}"
-    )
-    
+    print(f"[STARTUP] FaissStore loaded | vectors={store.size()}, dim={store.dim}")
+
 
 @app.get("/api/yields")
 def get_yields(start: str, end: str, type: str = Query("10年")):
@@ -248,11 +253,16 @@ def get_news_detail(news_id: int):
                 f.category,
                 nf.direction,
                 nf.driver,
-                nf.evidence
+                nf.evidence,
+                nf.factor_type
             FROM news_factor nf
             JOIN factor f ON nf.factor_id = f.id
             WHERE nf.news_id = ? AND nf.model = ?
-            ORDER BY f.code ASC
+            ORDER BY
+                CASE WHEN nf.factor_type = 'primary' THEN 1
+                     WHEN nf.factor_type = 'secondary' THEN 2
+                     ELSE 3 END ASC,
+                f.code ASC
             """,
             (news_id, model_name),
         )
@@ -270,6 +280,7 @@ def get_news_detail(news_id: int):
             "driver": r[4],
             "evidence": r[5],
             "logic_impact": r[4] or r[5],  # driver字段可能包含logic_impact
+            "factor_type": r[6] or "primary",  # 添加因子类型，默认primary
         }
         for r in factor_rows
     ]
@@ -499,6 +510,51 @@ def get_news_yield_data(
     }
 
 
+@app.post("/api/news/{news_id}/analyze")
+def analyze_news(news_id: int, period: str = Query("10年")):
+    """
+    分析指定新闻对债券收益率的影响
+
+    调用DeepSeek API进行智能分析，并保存结果到数据库
+
+    参数：
+    - news_id: 新闻ID
+    - period: 期限，如 "10年"
+    """
+    conn = get_db()
+    try:
+        # 检查新闻是否存在
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM news WHERE id = ?", (news_id,))
+        if not cur.fetchone():
+            return {"error": "新闻不存在"}
+
+        # 调用分析函数
+        analysis_result = analyze_bond_yield(news_id, period)
+
+        # 保存分析结果到数据库
+        save_analysis_result(conn, news_id, analysis_result)
+
+        # 提交事务
+        conn.commit()
+
+        # 转换numpy类型为Python原生类型，确保JSON序列化成功
+        from backend.analysis.analyzer_runner import convert_numpy_types
+        serializable_analysis = convert_numpy_types(analysis_result)
+
+        return {
+            "success": True,
+            "message": "分析完成",
+            "analysis": serializable_analysis
+        }
+
+    except Exception as e:
+        conn.rollback()
+        return {"error": f"分析失败: {str(e)}"}
+    finally:
+        conn.close()
+
+
 @app.get("/api/factors")
 def get_all_factors_api():
     """
@@ -528,13 +584,15 @@ def get_factors_by_category(category: str):
     factors = []
     for subcategory, factor_list in subcategories.items():
         for code, name, factor_type in factor_list:
-            factors.append({
-                "code": code,
-                "name": name,
-                "category": category_upper,
-                "subcategory": subcategory,
-                "factor_type": factor_type,
-            })
+            factors.append(
+                {
+                    "code": code,
+                    "name": name,
+                    "category": category_upper,
+                    "subcategory": subcategory,
+                    "factor_type": factor_type,
+                }
+            )
 
     return {
         "category": category_upper,
@@ -595,16 +653,18 @@ def search_news(keyword: str, limit: int = Query(20, le=50)):
 
         news_list = []
         for row in rows:
-            news_list.append({
-                "id": row[0],
-                "title": row[1],
-                "publish_time": row[2],
-                "publish_date": row[3],
-                "direction": row[4],
-                "horizon": row[5],
-                "reason": row[6],
-                "model": row[7],
-            })
+            news_list.append(
+                {
+                    "id": row[0],
+                    "title": row[1],
+                    "publish_time": row[2],
+                    "publish_date": row[3],
+                    "direction": row[4],
+                    "horizon": row[5],
+                    "reason": row[6],
+                    "model": row[7],
+                }
+            )
 
         return {
             "keyword": keyword,
@@ -619,6 +679,7 @@ def search_news(keyword: str, limit: int = Query(20, le=50)):
 
 
 # ========== 聊天 API ==========
+
 
 class ChatMessage(BaseModel):
     role: str  # "user" | "assistant"
@@ -678,6 +739,7 @@ CHAT_SYSTEM_PROMPT_WITH_TOOLS = """你是一个专业的中国债券市场分析
 
 # ========== Forecast Report API ==========
 
+
 @app.get("/api/forecast")
 def get_forecast_report(date: str = Query(None), limit: int = Query(10)):
     """
@@ -692,13 +754,16 @@ def get_forecast_report(date: str = Query(None), limit: int = Query(10)):
 
     if date:
         # 获取指定日期的报告
-        cur.execute("""
+        cur.execute(
+            """
             SELECT trade_date, model_name, prompt_version, forecast_type,
                    prediction, created_at
             FROM forecast_report
             WHERE trade_date = ?
             ORDER BY created_at DESC
-        """, (date,))
+        """,
+            (date,),
+        )
     else:
         # 获取最新日期的所有报告
         cur.execute("""
@@ -718,19 +783,18 @@ def get_forecast_report(date: str = Query(None), limit: int = Query(10)):
     reports = []
     for row in rows:
         prediction = json.loads(row[4]) if row[4] else {}
-        reports.append({
-            "trade_date": row[0],
-            "model_name": row[1],
-            "prompt_version": row[2],
-            "forecast_type": row[3],
-            "prediction": prediction,
-            "created_at": row[5]
-        })
+        reports.append(
+            {
+                "trade_date": row[0],
+                "model_name": row[1],
+                "prompt_version": row[2],
+                "forecast_type": row[3],
+                "prediction": prediction,
+                "created_at": row[5],
+            }
+        )
 
-    return {
-        "reports": reports,
-        "count": len(reports)
-    }
+    return {"reports": reports, "count": len(reports)}
 
 
 @app.get("/api/forecast/history")
@@ -744,39 +808,43 @@ def get_forecast_history(limit: int = Query(30)):
     conn = get_db()
     cur = conn.cursor()
 
-    cur.execute("""
+    cur.execute(
+        """
         SELECT DISTINCT trade_date
         FROM forecast_report
         ORDER BY trade_date DESC
         LIMIT ?
-    """, (limit,))
+    """,
+        (limit,),
+    )
 
     dates = [row[0] for row in cur.fetchall()]
 
     history = []
     for date in dates:
-        cur.execute("""
+        cur.execute(
+            """
             SELECT forecast_type, prediction
             FROM forecast_report
             WHERE trade_date = ?
             ORDER BY forecast_type
-        """, (date,))
+        """,
+            (date,),
+        )
 
         date_reports = {}
         for row in cur.fetchall():
             prediction = json.loads(row[1]) if row[1] else {}
             date_reports[row[0]] = prediction
 
-        history.append({
-            "date": date,
-            "reports": date_reports
-        })
+        history.append({"date": date, "reports": date_reports})
 
     conn.close()
     return {"history": history}
 
 
 # ========== 因子治理 API ==========
+
 
 @app.get("/api/factor-candidates")
 def get_factor_candidates(status: Optional[str] = None, limit: int = Query(50, le=100)):
@@ -822,7 +890,7 @@ def review_factor_candidate(
     candidate_id: int,
     action: str = Query(..., description="审核操作: approve/reject/merge"),
     reviewer: str = Query(..., description="审核人"),
-    notes: Optional[str] = Query(None, description="审核备注")
+    notes: Optional[str] = Query(None, description="审核备注"),
 ):
     """
     审核因子候选
@@ -849,7 +917,7 @@ def review_factor_candidate(
 @app.get("/api/factor-similarity/check")
 def check_factor_similarity(
     factor_text: str = Query(..., description="因子文本"),
-    top_k: int = Query(5, description="返回最相似的前k个结果")
+    top_k: int = Query(5, description="返回最相似的前k个结果"),
 ):
     """
     检查因子相似度
@@ -865,23 +933,25 @@ def check_factor_similarity(
         # 转换为前端友好的格式
         formatted_results = []
         for result in results:
-            formatted_results.append({
-                "factor_code": result.factor_code,
-                "factor_name": result.factor_name,
-                "similarity_score": result.similarity_score,
-                "cosine_similarity": result.cosine_similarity,
-                "keyword_overlap": result.keyword_overlap,
-                "category": result.category,
-                "subcategory": result.subcategory,
-                "factor_type": result.factor_type
-            })
+            formatted_results.append(
+                {
+                    "factor_code": result.factor_code,
+                    "factor_name": result.factor_name,
+                    "similarity_score": result.similarity_score,
+                    "cosine_similarity": result.cosine_similarity,
+                    "keyword_overlap": result.keyword_overlap,
+                    "category": result.category,
+                    "subcategory": result.subcategory,
+                    "factor_type": result.factor_type,
+                }
+            )
 
         recommendation = engine.get_similarity_threshold_recommendation(results)
 
         return {
             "query": factor_text,
             "results": formatted_results,
-            "recommendation": recommendation
+            "recommendation": recommendation,
         }
 
     except Exception as e:
@@ -896,7 +966,9 @@ async def chat(request: ChatRequest):
     支持流式输出和非流式输出，以及可选的工具调用
     """
     # 选择系统提示
-    system_prompt = CHAT_SYSTEM_PROMPT_WITH_TOOLS if request.enable_tools else CHAT_SYSTEM_PROMPT
+    system_prompt = (
+        CHAT_SYSTEM_PROMPT_WITH_TOOLS if request.enable_tools else CHAT_SYSTEM_PROMPT
+    )
 
     # 构建消息列表
     messages = [{"role": "system", "content": system_prompt}]
@@ -913,8 +985,8 @@ async def chat(request: ChatRequest):
                 "function": {
                     "name": news_tool.name,
                     "description": news_tool.description,
-                    "parameters": news_tool.parameters
-                }
+                    "parameters": news_tool.parameters,
+                },
             }
         ]
 
@@ -948,7 +1020,7 @@ async def chat(request: ChatRequest):
             headers={
                 "Cache-Control": "no-cache",
                 "Connection": "keep-alive",
-            }
+            },
         )
     else:
         # 非流式输出
@@ -963,7 +1035,11 @@ async def chat(request: ChatRequest):
             )
 
             assistant_message = response.choices[0].message
-            tool_calls = assistant_message.tool_calls if hasattr(assistant_message, 'tool_calls') else None
+            tool_calls = (
+                assistant_message.tool_calls
+                if hasattr(assistant_message, "tool_calls")
+                else None
+            )
 
             # 检查是否有工具调用
             if request.enable_tools and tool_calls:
@@ -980,16 +1056,20 @@ async def chat(request: ChatRequest):
                     return {"error": f"Unknown tool: {tool_name}"}
 
                 # 将工具结果注入到对话中
-                messages.append({
-                    "role": "assistant",
-                    "content": assistant_message.content or "",
-                    "tool_calls": [tool_call]
-                })
-                messages.append({
-                    "role": "tool",
-                    "content": tool_result.llm_input,
-                    "tool_call_id": tool_call.id
-                })
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": assistant_message.content or "",
+                        "tool_calls": [tool_call],
+                    }
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "content": tool_result.llm_input,
+                        "tool_call_id": tool_call.id,
+                    }
+                )
 
                 # 第二次 API 调用获取最终回复
                 final_response = deepseek_client.chat.completions.create(
@@ -1001,24 +1081,48 @@ async def chat(request: ChatRequest):
                 return {
                     "content": final_response.choices[0].message.content,
                     "usage": {
-                        "prompt_tokens": (response.usage.prompt_tokens if response.usage else 0) +
-                                       (final_response.usage.prompt_tokens if final_response.usage else 0),
-                        "completion_tokens": (response.usage.completion_tokens if response.usage else 0) +
-                                          (final_response.usage.completion_tokens if final_response.usage else 0),
-                        "total_tokens": (response.usage.total_tokens if response.usage else 0) +
-                                      (final_response.usage.total_tokens if final_response.usage else 0),
+                        "prompt_tokens": (
+                            response.usage.prompt_tokens if response.usage else 0
+                        )
+                        + (
+                            final_response.usage.prompt_tokens
+                            if final_response.usage
+                            else 0
+                        ),
+                        "completion_tokens": (
+                            response.usage.completion_tokens if response.usage else 0
+                        )
+                        + (
+                            final_response.usage.completion_tokens
+                            if final_response.usage
+                            else 0
+                        ),
+                        "total_tokens": (
+                            response.usage.total_tokens if response.usage else 0
+                        )
+                        + (
+                            final_response.usage.total_tokens
+                            if final_response.usage
+                            else 0
+                        ),
                     },
-                    "tool_result": tool_result.ui_payload  # 前端显示用
+                    "tool_result": tool_result.ui_payload,  # 前端显示用
                 }
             else:
                 # 无工具调用，直接返回结果
                 return {
                     "content": assistant_message.content,
                     "usage": {
-                        "prompt_tokens": response.usage.prompt_tokens if response.usage else 0,
-                        "completion_tokens": response.usage.completion_tokens if response.usage else 0,
-                        "total_tokens": response.usage.total_tokens if response.usage else 0,
-                    }
+                        "prompt_tokens": response.usage.prompt_tokens
+                        if response.usage
+                        else 0,
+                        "completion_tokens": response.usage.completion_tokens
+                        if response.usage
+                        else 0,
+                        "total_tokens": response.usage.total_tokens
+                        if response.usage
+                        else 0,
+                    },
                 }
         except Exception as e:
             return {"error": str(e)}

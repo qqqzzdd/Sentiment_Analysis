@@ -7,11 +7,11 @@ export interface Factor {
   code: string;
   name?: string;
   category?: string;
-  type?: string; // quantitative | conceptual
   direction?: string; // positive | negative | neutral
   driver?: string;
   evidence?: string;
   logic_impact?: string; // 因子在推理链中的作用
+  factor_type?: string; // primary | secondary
 }
 
 export interface Prediction {
@@ -130,4 +130,50 @@ export interface ToolResultPayload {
 
 export interface ChatResponseWithTools extends ChatResponse {
   tool_result?: ToolResultPayload;
+}
+
+// ========== Factor Candidate Types ==========
+
+export interface FactorCandidate {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  similarity_score: number;
+  ai_recommendation: string;
+  status: 'pending' | 'reviewing' | 'approved' | 'rejected' | 'merged';
+  reviewer_notes?: string;
+  created_at: string;
+  reviewed_at?: string;
+  reviewed_by?: string;
+  news_id: number;
+  news_title: string;
+}
+
+export interface CandidatesResponse {
+  candidates: FactorCandidate[];
+  count: number;
+  page: number;
+  total_pages: number;
+}
+
+export interface CandidatesStats {
+  total: number;
+  pending: number;
+  reviewing: number;
+  approved: number;
+  rejected: number;
+  merged: number;
+}
+
+export interface ReviewAction {
+  action: 'approve' | 'reject' | 'merge' | 'start_review';
+  reviewer: string;
+  notes?: string;
+}
+
+export interface ReviewResponse {
+  success: boolean;
+  message: string;
+  candidate?: FactorCandidate;
 }

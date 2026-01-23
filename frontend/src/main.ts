@@ -3,6 +3,7 @@ import { renderYieldChart } from "./chart";
 import { loadNewsList, loadNewsDetail } from "./news";
 import { initChat, setMainPageElements } from "./chat";
 import { renderForecastPanel } from "./forecast";
+import { renderCandidatesPanel } from "./candidates";
 
 import Chart from "chart.js/auto";
 
@@ -11,6 +12,7 @@ const newsListEl = document.getElementById("newsList") as HTMLDivElement;
 const newsContentEl = document.getElementById("newsContent") as HTMLDivElement;
 const similarEl = document.getElementById("similarNews") as HTMLDivElement;
 const forecastPanelEl = document.getElementById("forecastPanel") as HTMLDivElement;
+const candidatesPanelEl = document.getElementById("candidatesPanel") as HTMLDivElement;
 
 // 搜索相关元素
 const searchInputEl = document.getElementById("searchInput") as HTMLInputElement;
@@ -49,6 +51,9 @@ renderForecastPanel(forecastPanelEl);
 
 // 初始化搜索功能
 initSearch();
+
+// 初始化候选审核功能
+initCandidates();
 
 // 初始化聊天组件
 initChat();
@@ -161,4 +166,30 @@ export function displaySearchResultsOnPage(result: any, source: string = "搜索
  */
 function displaySearchResults(result: any) {
   displaySearchResultsOnPage(result, "搜索");
+}
+
+/**
+ * 初始化候选审核功能
+ */
+function initCandidates() {
+  const showCandidatesBtn = document.getElementById("showCandidatesBtn") as HTMLButtonElement;
+
+  if (!showCandidatesBtn || !candidatesPanelEl) {
+    console.error("候选审核相关DOM元素未找到");
+    return;
+  }
+
+  showCandidatesBtn.addEventListener("click", () => {
+    // 隐藏其他面板
+    forecastPanelEl.style.display = "none";
+
+    // 显示候选面板
+    candidatesPanelEl.style.display = "block";
+
+    // 渲染候选审核面板
+    renderCandidatesPanel(candidatesPanelEl);
+
+    // 滚动到候选面板
+    candidatesPanelEl.scrollIntoView({ behavior: "smooth" });
+  });
 }

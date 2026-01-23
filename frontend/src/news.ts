@@ -5,6 +5,7 @@ import {
   fetchMultiSimilarity,
   fetchNewsYieldData,
   fetchNewsByFactor,
+  analyzeNews,
   type FactorNewsResponse,
 } from "./api";
 import { renderNewsYieldChart, calculateBPStats } from "./chart";
@@ -171,61 +172,81 @@ export async function loadNewsDetail(
         ? "direction-down"
         : "direction-neutral";
 
-    // 构建因子列表HTML
+    // 构建因子列表HTML - 分主要因子和次要因子显示
     let factorsHtml = "";
     if (n.factors && n.factors.length > 0) {
-      factorsHtml = `
-        <div class="factors-section">
-          <h5>相关因子</h5>
-          <div class="factors-list">
-            ${n.factors
-              .map(
-                (f) => `
-              <div class="factor-item" data-factor-code="${f.code}">
-                <div class="factor-header">
-                  <span class="factor-name factor-clickable" data-factor-code="${
-                    f.code
-                  }">${f.name || f.code}</span>
-                  ${
-                    f.direction
-                      ? `<span class="factor-direction direction-${
-                          f.direction
-                        }">${
-                          f.direction === "positive"
-                            ? "正向"
-                            : f.direction === "negative"
-                            ? "负向"
-                            : "中性"
-                        }</span>`
-                      : ""
-                  }
-                </div>
-                ${
-                  f.category
-                    ? `<div class="factor-category">类别: ${f.category}</div>`
-                    : ""
-                }
-                ${
-                  f.logic_impact
-                    ? `<div class="factor-logic-impact">逻辑影响: ${f.logic_impact}</div>`
-                    : f.evidence
-                    ? `<div class="factor-evidence">${f.evidence}</div>`
-                    : ""
-                }
-                ${
-                  f.type
-                    ? `<div class="factor-type">类型: ${
-                        f.type === "quantitative" ? "量化" : "概念"
-                      }</div>`
-                    : ""
-                }
-              </div>
-            `
-              )
-              .join("")}
+      // 分离主要和次要因子
+      const primaryFactors = n.factors.filter(f => f.factor_type === 'primary' || !f.factor_type);
+      const secondaryFactors = n.factors.filter(f => f.factor_type === 'secondary');
+
+      const renderFactorItem = (f: any, typeLabel: string) => `
+        <div class="factor-item factor-item-${f.factor_type || 'primary'}" data-factor-code="${f.code}">
+          <div class="factor-header">
+            <span class="factor-name factor-clickable" data-factor-code="${f.code}">${f.name || f.code}</span>
+            <div class="factor-badges">
+              <span class="factor-type-badge factor-type-${f.factor_type || 'primary'}">${typeLabel}</span>
+              ${
+                f.direction
+                  ? `<span class="factor-direction direction-${f.direction}">${
+                      f.direction === "positive"
+                        ? "正向"
+                        : f.direction === "negative"
+                        ? "负向"
+                        : "中性"
+                    }</span>`
+                  : ""
+              }
+            </div>
           </div>
+          ${
+            f.category
+              ? `<div class="factor-category">类别: ${f.category}</div>`
+              : ""
+          }
+          ${
+            f.logic_impact
+              ? `<div class="factor-logic-impact">逻辑影响: ${f.logic_impact}</div>`
+              : f.evidence
+              ? `<div class="factor-evidence">${f.evidence}</div>`
+              : ""
+          }
+          ${
+            f.type
+              ? `<div class="factor-type">类型: ${
+                  f.type === "quantitative" ? "量化" : "概念"
+                }</div>`
+              : ""
+          }
         </div>
       `;
+
+      factorsHtml = `<div class="factors-section">`;
+
+      // 主要因子部分
+      if (primaryFactors.length > 0) {
+        factorsHtml += `
+          <div class="factor-group factor-group-primary">
+            <h5>📊 主要因子</h5>
+            <div class="factors-list">
+              ${primaryFactors.map(f => renderFactorItem(f, "主要")).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      // 次要因子部分
+      if (secondaryFactors.length > 0) {
+        factorsHtml += `
+          <div class="factor-group factor-group-secondary">
+            <h5>🔗 次要因子</h5>
+            <div class="factors-list">
+              ${secondaryFactors.map(f => renderFactorItem(f, "次要")).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      factorsHtml += `</div>`;
     }
 
     analysisHtml = `
@@ -360,10 +381,22 @@ export async function loadNewsDetail(
     `;
   }
 
+  // 添加分析按钮（所有新闻都显示，允许重新分析）
+  let analyzeButtonHtml = "";
+  const hasAnalysis = n.direction || n.horizon || n.reason;
+  const buttonText = hasAnalysis ? "🔄 重新分析新闻" : "📊 分析新闻";
+  analyzeButtonHtml = `
+    <div class="analyze-section">
+      <button id="analyzeButton" class="analyze-button">${buttonText}</button>
+      <div id="analyzeStatus" class="analyze-status" style="display: none;"></div>
+    </div>
+  `;
+
   contentEl.innerHTML = `
     <div class="news-article">
       <h3 class="news-title">${n.title}</h3>
       <div class="news-meta">${n.publish_time || ""}</div>
+      ${analyzeButtonHtml}
       ${analysisHtml}
       ${n.summary ? `<div class="news-summary">${n.summary}</div>` : ""}
       <div class="news-body">
@@ -372,6 +405,36 @@ export async function loadNewsDetail(
       ${yieldChartHtml}
     </div>
   `;
+
+  // 添加分析按钮事件处理
+  const analyzeButton = contentEl.querySelector("#analyzeButton") as HTMLButtonElement;
+  const analyzeStatus = contentEl.querySelector("#analyzeStatus") as HTMLDivElement;
+
+  if (analyzeButton) {
+    analyzeButton.addEventListener("click", async () => {
+      analyzeButton.disabled = true;
+      analyzeButton.textContent = "分析中...";
+      analyzeStatus.style.display = "block";
+      analyzeStatus.textContent = "正在分析新闻，请稍候...";
+
+      try {
+        const result = await analyzeNews(newsId, period);
+        if (result.success) {
+          analyzeStatus.textContent = "分析完成，正在刷新页面...";
+          // 重新加载新闻详情
+          await loadNewsDetail(newsId, contentEl, similarEl, period);
+        } else {
+          analyzeStatus.textContent = `分析失败: ${result.error || "未知错误"}`;
+          analyzeButton.disabled = false;
+          analyzeButton.textContent = "📊 分析新闻";
+        }
+      } catch (error) {
+        analyzeStatus.textContent = `分析失败: ${error}`;
+        analyzeButton.disabled = false;
+        analyzeButton.textContent = "📊 分析新闻";
+      }
+    });
+  }
 
   // 渲染收益率图表
   if (yieldData) {

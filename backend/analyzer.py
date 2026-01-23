@@ -16,8 +16,6 @@ from backend.yield_db import (
     get_db_connection,
     get_yield_series,
 )
-from backend.factor_similarity import get_similarity_engine
-from backend.factor_candidate_pool import get_candidate_pool
 from backend.vector_store import get_faiss_store
 
 # ========== 模型配置 ==========
@@ -268,123 +266,147 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
 """
 
     # 构建完整prompt
-    prompt = (
-        f"""
-你是中国【宏观与债券市场】深度分析专家，擅长将实时新闻拆解为“事件标签”，并结合历史相似行情进行债市收益率的涨跌概率推演。
+    prompt = f"""
+你是中国【宏观与债券市场】深度分析专家，擅长将新闻事件拆解为“事件标签”，并基于经济传导逻辑，判断其对中国国债收益率的影响方向与概率。
 
-任务：
-基于以下新闻内容，识别事件标签，分析新闻对【{period}期中国国债收益率】的短期、中期、长期方向判断及涨跌 bp 概率预测，并基于输入的新闻，提取影响债市的关键因子，并区分“主因子”与“次要因子”，构建【事件 -> 主因子 -> 次要因子 -> 债市影响】的因果逻辑链，
+【核心任务】
+基于以下新闻内容：
+1. 识别新闻对应的“事件标签”
+2. 判断其对【{period}期中国国债收益率】的短期、中期、长期影响方向
+3. 提取影响债市的关键因子，并区分“主因子 / 次要因子”
+4. 构建清晰的因果逻辑链：
+   【事件 → 主因子 → 关键传导因子 → 债市结论】
+5. 给出日 / 周 / 月三个维度的收益率涨跌 BP 概率预测
 
-当前新闻：
+---
+
+【当前新闻】
 标题：{news_info.get("title", "")}
 内容：{news_info.get("content", "")}
 发布日期：{publish_date}
 
 {data_section}
 
-严格要求：
-1. 所有输出必须是有效的JSON格式
-2. 不要输出任何多余文本或markdown代码块标记
-3. 如果信息不足，direction 必须为"中性"
+---
 
+【总体输出要求】
+1. 所有输出必须是**有效 JSON**
+2. 禁止输出任何解释性文本、注释或 markdown 标记
+3. 若信息不足，direction 必须为 "中性"
+4. 输出为“研究判断输入”，**禁止任何投资操作建议**
 
-关于原因(reason)编写规范：
-- 显性化逻辑链：必须采用 "[触发事件] → [二级维度：传导环节1]→ [环节 2] → ... → [环节 n]) → [债市结论]"的显性化链条格式。
-- 环节数量要求：
-    - 若传导路径直接，仅需 1 个中间环节；
-    - 若逻辑复杂（如：关税→出口预期→货币政策→流动性），必须完整展示 2-3 个核心中间环节 。
-- 投研风格：语言简练专业，偏向“投研记录”，字数严控在 120 字以内,优先使用‘逻辑传导’而非‘情感描述’.
-- 严禁建议：保持中立客观，禁止直接提供任何投资操作建议.
+---
 
- 【强制匹配协议 v2.0】
+## 【因果链（reason）书写规范】
 
-因子提取规则(factors):
-1. **标准因子强匹配（最高优先级）**：
-   - 模型必须首先遍历127个标准因子计算语义相似度
-   - 相似度≥0.85：直接匹配该标准因子
-   - 相似度0.70-0.84：标记为"需要人工确认"
-   - 相似度<0.70：允许创建新因子候选
+- 必须采用显性逻辑链格式：
+  【触发事件】 → 【主因子】 → 【1–2 个关键传导因子】 → 【债市结论】
 
-2. **语义一致性要求**：
-   - 即便表述不同，只要经济含义相同必须复用（如"资金面紧张"="流动性短缺"）
-   - 禁止创建同义词变体
-   - 重点关注因子的结构性影响而非表面表述
+- 逻辑复杂事件（如：贸易、财政、地产、政策预期变化）：
+  - 允许展示 2–3 个最核心的中间传导环节
+  - 禁止无关或冗余扩展
 
-3. **新因子候选标准（严格限制）**：
-   - 必须是可重复的经济结构性变量
-   - 不能是一次性事件或临时现象
-   - 需要提供明确的逻辑影响链
-   - 自动进入候选池，等待人工审核
+- 语言风格：
+  - 偏“投研记录”
+  - 强调逻辑传导，不使用情绪性描述
+  - 字数控制在 120 字以内
 
-4. **技术实现**：
-   - 使用text2vec-large-chinese模型计算语义相似度
-   - 结合关键词重合度进行综合评分（70%语义 + 30%关键词）
-   - 相似度缓存机制提升性能
+---
 
-5. **类型标注**：
-   - 'quantitative'：具备明确数值或标准化统计属性的量化因子
-   - 'conceptual'：非量化的概念性、预期性或情绪因子
+## 【因子提取与复用强约束】
 
-6. **命名规范**：
-   - 使用英文大写加下划线，如 'DATA_ASSET_ENTRY'
-   - code字段必须使用下方列表中的英文代码，或新候选因子代码
+### 1. 标准因子优先原则
+- 必须优先从【预定义因子列表】中选择因子
+- 禁止创建语义等价或高度相似的同义因子
+- 表述不同但经济含义一致的，必须复用同一因子
 
-7. **逻辑绑定**：
-   - 提取的因子必须在'reason'的逻辑链中作为核心节点出现
+### 2. 新因子生成规则（严格）
+仅当出现以下情况之一，才允许生成“新因子候选”：
+- 现有标准因子**无法完整覆盖**其作用对象与传导方向
+- 新闻描述的是**结构性变化 / 节奏变化 / 机制变化**，而非水平变化
+- 该影响在历史中具备可重复性，但在因子库中无独立表达
 
-因子层级定义（必须严格遵守）：
-1. 主因子 (Primary Factors)：
-   - 定义：由新闻文本直接触发的变量（如：新闻提到“央行降准”，主因子即为 RRR_CUT）。
-   - 来源：必须与新闻内容高度直接相关。
-2. 次要因子 (Secondary Factors）：
-   - 定义：由主因子衍生出的传导环节变量（如：降准导致“流动性增加”，次要因子即为 LIQUIDITY_ABUNDANCE）。
-   - 来源：基于金融逻辑推导出的中间变量，属于传导链条上的节点 。
+补充约束：
+- 新因子必须是**结构性、可复用、非一次性**变量
+- 新因子需在因果链中承担明确传导角色
 
+---
 
+## 【因子层级定义（必须严格遵守）】
 
+### 主因子（Primary Factors）
+- 定义：由新闻文本**直接触发**的经济或政策变量
+- 要求：必须与新闻内容高度直接相关
 
-【预定义因子列表】（二级维度及其参考因子）：
-"""
-        + get_factor_prompt_text()
-        + """
+### 次要因子（Secondary Factors）
+- 定义：由主因子引发的**中间传导变量**
+- 作用：解释主因子如何影响债券收益率
 
-预测颗粒度 (predictions) 
-- 多维覆盖：必须给出天（daily）、周（weekly）、月（monthly）的涨跌 BP 概率预测。
-- 概率平衡：上涨、下跌、持平概率之和必须为 1.0。
-- 幅度预测：给出 BP 变化范围，如 "[-2, +5]bp"。
+禁止事项：
+- 禁止将“债市结果”类变量（如“收益率下行预期”）作为因子
 
-关于 predictions（预测）：
-- 必须给出天、周、月的涨跌BP概率预测
-- 每个时间维度需要包含：上涨概率、下跌概率、持平概率（三个概率之和应为1.0，即0.0-1.0之间的浮点数）
-- 预测的BP变化范围（预期涨跌幅度，格式：字符串如"[-X, +Y]"）
+---
 
+## 【因子字段规范】
 
-JSON 输出格式（严格遵守）：
+- category：MACRO | POLICY | MARKET | NEWS
+- sub_category：必须属于预定义二级维度名称
+- type：
+  - quantitative：具备明确数值或可量化属性
+  - conceptual：预期、结构、机制类因子
+- direction：
+  - positive：利多债市（收益率下行）
+  - negative：利空债市（收益率上行）
+  - neutral：方向不明
+- 所有提取的因子，必须在 reason 中作为核心节点出现
+
+---
+
+## 【预测（predictions）要求】
+
+- 必须覆盖：
+  - daily
+  - weekly
+  - monthly
+
+- 每个时间维度需包含：
+  - up_probability
+  - down_probability
+  - neutral_probability  
+  （三者之和必须为 1.0）
+
+- 给出预期 BP 变化区间：
+  - 格式示例："[-2, +5]bp"
+
+---
+
+## 【JSON 输出格式（严格遵守）】
+
 {{
   "direction": "利多 | 利空 | 中性",
   "horizon": "短期 | 中期 | 长期",
-  "reason": "格式：[事件] → → [主因子] → [次要因子1] → [次要因子2] → [债市结论]",
+  "reason": "【事件】→【主因子】→【传导因子】→【债市结论】",
   "factors": {{
-    "primary": [ // 与文本直接相关的核心因子
-    {{
-      "code": "FACTOR_CODE",
-      "category": "MACRO | POLICY | MARKET | NEWS",
-      "sub_category": "必须属于预定义的二级维度名称",
-      "is_new_discovery": true, // 若为库外新增因子则为 true
-      "type": "quantitative | conceptual",
-      "direction": "positive | negative | neutral",
-      "logic_impact": "描述其作为直接触发变量的作用"
-    }}
-   ],
-    "secondary": [ // 传导链上的间接因子
+    "primary": [
       {{
         "code": "FACTOR_CODE",
         "category": "MACRO | POLICY | MARKET | NEWS",
-        "sub_category": "二级维度名称",
-        "is_new_discovery": true, // 若为库外新增因子则为 true
+        "sub_category": "预定义二级维度名称",
+        "is_new_discovery": false,
         "type": "quantitative | conceptual",
         "direction": "positive | negative | neutral",
-        "logic_impact": "描述其作为中间传导变量的作用"
+        "logic_impact": "作为直接触发变量的作用机制"
+      }}
+    ],
+    "secondary": [
+      {{
+        "code": "FACTOR_CODE",
+        "category": "MACRO | POLICY | MARKET | NEWS",
+        "sub_category": "预定义二级维度名称",
+        "is_new_discovery": false,
+        "type": "quantitative | conceptual",
+        "direction": "positive | negative | neutral",
+        "logic_impact": "作为中间传导变量的作用机制"
       }}
     ]
   }},
@@ -410,12 +432,16 @@ JSON 输出格式（严格遵守）：
   }}
 }}
 
+【预定义因子列表】
+{get_factor_prompt_text()}
+
+
 """
-    )
 
     response_text = ""
     try:
-        response = deepseek_client.chat.completions.create(
+        messages = [{"role": "user", "content": prompt}]
+        response = client.chat.completions.create(
             model="deepseek-chat",
             messages=messages,
             temperature=0.1,
@@ -461,7 +487,7 @@ JSON 输出格式（严格遵守）：
         return result
 
     except json.JSONDecodeError as e:
-        print(f"⚠️  JSON解析失败: {e}")
+        print(f"JSON解析失败: {e}")
         print(f"原始响应: {response_text}")
         return {
             "direction": "中性",
@@ -471,7 +497,7 @@ JSON 输出格式（严格遵守）：
             "predictions": {},
         }
     except Exception as e:
-        print(f"⚠️  DeepSeek API调用失败: {e}")
+        print(f"DeepSeek API调用失败: {e}")
         return {
             "direction": "中性",
             "horizon": "短期",

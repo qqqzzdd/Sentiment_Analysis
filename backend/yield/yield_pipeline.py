@@ -54,7 +54,9 @@ def init_yield_database(import_excel: bool = True, precompute_features: bool = F
 def run_yield_pipeline(import_excel: bool = True, precompute_features: bool = False):
     """独立运行收益率数据处理流程"""
     print("开始收益率数据处理...")
-    init_yield_database(import_excel=import_excel, precompute_features=precompute_features)
+    init_yield_database(
+        import_excel=import_excel, precompute_features=precompute_features
+    )
     print("收益率数据处理完成")
 
 

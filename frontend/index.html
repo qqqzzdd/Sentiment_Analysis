@@ -303,14 +303,59 @@
         font-size: 13px;
       }
 
-      .analysis-model {
-        color: #666;
-        font-size: 12px;
-        font-family: "Courier New", monospace;
-        background: #f0f0f0;
-        padding: 2px 6px;
-        border-radius: 4px;
-      }
+       .analysis-model {
+         color: #666;
+         font-size: 12px;
+         font-family: "Courier New", monospace;
+         background: #f0f0f0;
+         padding: 2px 6px;
+         border-radius: 4px;
+       }
+
+       /* 分析按钮样式 */
+       .analyze-section {
+         margin: 16px 0;
+         text-align: center;
+       }
+
+       .analyze-button {
+         padding: 12px 24px;
+         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+         color: white;
+         border: none;
+         border-radius: 8px;
+         cursor: pointer;
+         font-size: 16px;
+         font-weight: 600;
+         transition: all 0.3s ease;
+         box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+         min-width: 160px;
+       }
+
+       .analyze-button:hover {
+         transform: translateY(-2px);
+         box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+         background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+       }
+
+       .analyze-button:active {
+         transform: translateY(0);
+         box-shadow: 0 2px 10px rgba(102, 126, 234, 0.3);
+       }
+
+       .analyze-button:disabled {
+         opacity: 0.6;
+         cursor: not-allowed;
+         transform: none;
+         box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+       }
+
+       .analyze-status {
+         margin-top: 10px;
+         font-size: 14px;
+         color: #666;
+         text-align: center;
+       }
 
       /* 新闻列表中的分析标签 */
       .news-item {
@@ -336,33 +381,99 @@
         font-weight: 500;
       }
 
-      /* 因子显示样式 */
-      .factors-section {
-        margin-top: 16px;
-        padding-top: 16px;
-        border-top: 1px solid #ddd;
-      }
+/* 因子显示样式 */
+.factors-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #ddd;
+}
 
-      .factors-section h5 {
-        margin: 0 0 10px 0;
-        font-size: 13px;
-        color: #555;
-        font-weight: 600;
-      }
+.factors-section h5 {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+  color: #555;
+  font-weight: 600;
+}
 
-      .factors-list {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
+/* 因子分组样式 */
+.factor-group {
+  margin-bottom: 20px;
+}
 
-      .factor-item {
-        background: #fafafa;
-        border: 1px solid #e0e0e0;
-        border-radius: 6px;
-        padding: 10px;
-        font-size: 12px;
-      }
+.factor-group:last-child {
+  margin-bottom: 0;
+}
+
+.factor-group-primary h5 {
+  color: #1976d2;
+  border-bottom: 2px solid #1976d2;
+  padding-bottom: 5px;
+}
+
+.factor-group-secondary h5 {
+  color: #666;
+  border-bottom: 2px solid #ccc;
+  padding-bottom: 5px;
+}
+
+.factors-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.factor-item {
+  background: #fafafa;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 12px;
+  transition: all 0.2s;
+}
+
+.factor-item:hover {
+  background: #f5f5f5;
+  border-color: #1976d2;
+  transform: translateX(2px);
+}
+
+/* 主要因子特殊样式 */
+.factor-item-primary {
+  border-left: 4px solid #1976d2;
+  background: linear-gradient(90deg, #f0f7ff 0%, #fafafa 100%);
+}
+
+/* 次要因子特殊样式 */
+.factor-item-secondary {
+  border-left: 4px solid #666;
+  background: #f9f9f9;
+}
+
+/* 因子类型标签 */
+.factor-badges {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.factor-type-badge {
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.factor-type-primary {
+  background: #e3f2fd;
+  color: #1976d2;
+}
+
+.factor-type-secondary {
+  background: #f5f5f5;
+  color: #666;
+}
 
       .factor-header {
         display: flex;
@@ -972,11 +1083,29 @@
          box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
        }
 
-       .search-button:disabled {
-         opacity: 0.6;
-         cursor: not-allowed;
-         transform: none;
-       }
+        .search-button:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+          transform: none;
+        }
+
+        .candidates-button {
+          padding: 10px 16px;
+          background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%);
+          color: white;
+          border: none;
+          border-radius: 6px;
+          cursor: pointer;
+          font-size: 14px;
+          font-weight: 500;
+          transition: all 0.2s;
+          margin-left: 10px;
+        }
+
+        .candidates-button:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 4px 12px rgba(255, 152, 0, 0.3);
+        }
 
        .search-results-header {
          margin: 16px 0;
@@ -1429,6 +1558,365 @@
        .direction-正面 { background: #e8f5e9; color: #2e7d32; }
        .direction-负面 { background: #ffebee; color: #c62828; }
        .direction-中性 { background: #f5f5f5; color: #616161; }
+
+       /* ========== 候选因子审核样式 ========== */
+       .candidates-panel {
+         max-width: 1200px;
+         margin: 0 auto;
+       }
+
+       .panel-header {
+         display: flex;
+         justify-content: space-between;
+         align-items: center;
+         margin-bottom: 20px;
+         padding-bottom: 10px;
+         border-bottom: 2px solid #e0e0e0;
+       }
+
+       .panel-header h2 {
+         margin: 0;
+         color: #333;
+       }
+
+       .stats-section {
+         font-size: 14px;
+       }
+
+       .stats-grid {
+         display: grid;
+         grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+         gap: 15px;
+       }
+
+       .stat-item {
+         display: flex;
+         flex-direction: column;
+         align-items: center;
+         padding: 10px;
+         background: #f8f9fa;
+         border-radius: 8px;
+         border: 1px solid #e0e0e0;
+       }
+
+       .stat-item.pending { border-color: #ff9800; background: #fff3e0; }
+       .stat-item.reviewing { border-color: #2196f3; background: #e3f2fd; }
+       .stat-item.approved { border-color: #4caf50; background: #e8f5e9; }
+       .stat-item.rejected { border-color: #f44336; background: #ffebee; }
+       .stat-item.merged { border-color: #9c27b0; background: #f3e5f5; }
+
+       .stat-label {
+         font-size: 12px;
+         color: #666;
+         margin-bottom: 4px;
+       }
+
+       .stat-value {
+         font-size: 18px;
+         font-weight: 600;
+         color: #333;
+       }
+
+       .filters-section {
+         display: flex;
+         gap: 10px;
+         align-items: center;
+         margin-bottom: 20px;
+         padding: 15px;
+         background: #f8f9fa;
+         border-radius: 8px;
+         border: 1px solid #e0e0e0;
+       }
+
+       .filters-section select {
+         padding: 8px 12px;
+         border: 1px solid #ddd;
+         border-radius: 4px;
+         font-size: 14px;
+       }
+
+       .filters-section button {
+         padding: 8px 16px;
+         border: 1px solid #2196f3;
+         background: white;
+         color: #2196f3;
+         border-radius: 6px;
+         cursor: pointer;
+         font-size: 14px;
+         transition: all 0.2s;
+       }
+
+       .filters-section button:hover {
+         background: #2196f3;
+         color: white;
+       }
+
+       .candidates-list {
+         display: flex;
+         flex-direction: column;
+         gap: 15px;
+       }
+
+       .candidate-card {
+         background: white;
+         border: 1px solid #e0e0e0;
+         border-radius: 8px;
+         padding: 20px;
+         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+         transition: all 0.2s;
+       }
+
+       .candidate-card:hover {
+         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+         transform: translateY(-2px);
+       }
+
+       .candidate-card.status-pending { border-left: 4px solid #ff9800; }
+       .candidate-card.status-reviewing { border-left: 4px solid #2196f3; }
+       .candidate-card.status-approved { border-left: 4px solid #4caf50; }
+       .candidate-card.status-rejected { border-left: 4px solid #f44336; }
+       .candidate-card.status-merged { border-left: 4px solid #9c27b0; }
+
+       .candidate-header {
+         display: flex;
+         justify-content: space-between;
+         align-items: center;
+         margin-bottom: 15px;
+       }
+
+       .candidate-title {
+         display: flex;
+         align-items: center;
+         gap: 10px;
+       }
+
+       .candidate-code {
+         background: #667eea;
+         color: white;
+         padding: 4px 8px;
+         border-radius: 4px;
+         font-family: monospace;
+         font-size: 12px;
+         font-weight: 600;
+       }
+
+       .candidate-name {
+         font-size: 16px;
+         font-weight: 600;
+         color: #333;
+       }
+
+       .candidate-status {
+         padding: 4px 12px;
+         border-radius: 20px;
+         font-size: 12px;
+         font-weight: 600;
+         text-transform: uppercase;
+       }
+
+       .status-pending { background: #fff3e0; color: #e65100; }
+       .status-reviewing { background: #e3f2fd; color: #1565c0; }
+       .status-approved { background: #e8f5e9; color: #2e7d32; }
+       .status-rejected { background: #ffebee; color: #c62828; }
+       .status-merged { background: #f3e5f5; color: #6a1b9a; }
+
+       .candidate-meta {
+         display: grid;
+         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+         gap: 10px;
+         margin-bottom: 15px;
+         font-size: 13px;
+       }
+
+       .meta-item {
+         display: flex;
+       }
+
+       .meta-label {
+         font-weight: 600;
+         color: #666;
+         min-width: 60px;
+       }
+
+       .meta-value {
+         color: #333;
+       }
+
+       .candidate-news {
+         background: #f8f9fa;
+         padding: 10px 15px;
+         border-radius: 6px;
+         margin-bottom: 15px;
+         border-left: 3px solid #667eea;
+       }
+
+       .news-title {
+         font-size: 14px;
+         color: #333;
+         font-weight: 500;
+       }
+
+       .candidate-recommendation {
+         background: #e8f5e9;
+         padding: 12px 15px;
+         border-radius: 6px;
+         margin-bottom: 15px;
+         border-left: 3px solid #4caf50;
+       }
+
+       .rec-label {
+         font-weight: 600;
+         color: #2e7d32;
+         margin-bottom: 5px;
+         font-size: 13px;
+       }
+
+       .rec-content {
+         color: #333;
+         font-size: 13px;
+         line-height: 1.5;
+       }
+
+       .candidate-notes {
+         background: #fff3e0;
+         padding: 12px 15px;
+         border-radius: 6px;
+         margin-bottom: 15px;
+         border-left: 3px solid #ff9800;
+       }
+
+       .notes-label {
+         font-weight: 600;
+         color: #e65100;
+         margin-bottom: 5px;
+         font-size: 13px;
+       }
+
+       .notes-content {
+         color: #333;
+         font-size: 13px;
+         line-height: 1.5;
+         font-style: italic;
+       }
+
+       .review-actions {
+         display: flex;
+         gap: 10px;
+         justify-content: center;
+         margin-top: 20px;
+       }
+
+       .review-btn {
+         padding: 8px 16px;
+         border: none;
+         border-radius: 6px;
+         cursor: pointer;
+         font-size: 14px;
+         font-weight: 500;
+         transition: all 0.2s;
+       }
+
+       .approve-btn {
+         background: #4caf50;
+         color: white;
+       }
+
+       .approve-btn:hover {
+         background: #45a049;
+         transform: translateY(-1px);
+       }
+
+       .reject-btn {
+         background: #f44336;
+         color: white;
+       }
+
+       .reject-btn:hover {
+         background: #d32f2f;
+         transform: translateY(-1px);
+       }
+
+       .merge-btn {
+         background: #9c27b0;
+         color: white;
+       }
+
+       .merge-btn:hover {
+         background: #7b1fa2;
+         transform: translateY(-1px);
+       }
+
+       .review-form {
+         margin-top: 15px;
+         padding: 15px;
+         background: #f8f9fa;
+         border-radius: 6px;
+         border: 1px solid #e0e0e0;
+       }
+
+       .review-form textarea {
+         width: 100%;
+         padding: 10px;
+         border: 1px solid #ddd;
+         border-radius: 4px;
+         font-size: 13px;
+         resize: vertical;
+         font-family: inherit;
+       }
+
+       .form-actions {
+         display: flex;
+         gap: 10px;
+         justify-content: flex-end;
+         margin-top: 10px;
+       }
+
+       .confirm-btn {
+         padding: 8px 16px;
+         background: #2196f3;
+         color: white;
+         border: none;
+         border-radius: 4px;
+         cursor: pointer;
+         font-size: 13px;
+         font-weight: 500;
+       }
+
+       .confirm-btn:hover {
+         background: #1976d2;
+       }
+
+       .cancel-btn {
+         padding: 8px 16px;
+         background: #757575;
+         color: white;
+         border: none;
+         border-radius: 4px;
+         cursor: pointer;
+         font-size: 13px;
+       }
+
+       .cancel-btn:hover {
+         background: #616161;
+       }
+
+       .loading, .error, .no-data {
+         text-align: center;
+         padding: 40px;
+         color: #666;
+         font-size: 16px;
+       }
+
+       .error {
+         color: #d32f2f;
+         background: #ffebee;
+         border-radius: 6px;
+       }
+
+       .no-data {
+         background: #f5f5f5;
+         border-radius: 6px;
+       }
     </style>
   </head>
 
@@ -1441,6 +1929,7 @@
       <div class="search-controls">
         <input type="text" class="search-input" id="searchInput" placeholder="输入关键词搜索相关新闻..." />
         <button class="search-button" id="searchBtn">搜索</button>
+        <button class="candidates-button" id="showCandidatesBtn" title="因子候选审核">📋 候选审核</button>
       </div>
     </div>
 
@@ -1497,6 +1986,11 @@
     <!-- 预测报告面板 -->
     <div class="panel" id="forecastPanel">
       <!-- 预测报告内容将在这里渲染 -->
+    </div>
+
+    <!-- 候选因子审核面板 -->
+    <div class="panel" id="candidatesPanel" style="display: none;">
+      <!-- 候选审核内容将在这里渲染 -->
     </div>
 
     <!-- 悬浮对话框 -->

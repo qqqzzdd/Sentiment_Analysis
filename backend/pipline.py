@@ -1,16 +1,12 @@
+# 添加项目根目录到 Python 路径
+import sys
+from pathlib import Path
 import json
 import sqlite3
 import os
 import re
 import hashlib
-import sys
 from datetime import datetime
-from pathlib import Path
-
-# 添加项目根目录到 Python 路径
-project_root = Path(__file__).resolve().parent.parent
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
 
 from backend.vector_store import get_faiss_store
 from backend.config import (
@@ -18,6 +14,10 @@ from backend.config import (
     DB_PATH,
     get_all_factors,
 )
+
+project_root = Path(__file__).resolve().parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 
 # ---------- 工具函数 ----------

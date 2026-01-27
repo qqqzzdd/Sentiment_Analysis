@@ -8,17 +8,17 @@ Can be run independently from the main pipeline.
 import sys
 from pathlib import Path
 
-# Add project root to path
-project_root = Path(__file__).resolve().parent.parent.parent
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
-
 from backend.config import BOND_XLSX, PERIOD_MAP
 from backend.yield_db import (
     import_yield_data_from_excel,
     init_events_from_news,
 )
 from backend.yield_similarity import compute_all_event_features
+
+# Add project root to path
+project_root = Path(__file__).resolve().parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 
 def init_yield_database(import_excel: bool = True, precompute_features: bool = False):

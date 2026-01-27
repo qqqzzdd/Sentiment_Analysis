@@ -10,6 +10,7 @@ import type {
   CandidatesStats,
   ReviewAction,
   ReviewResponse,
+  ChatMessage,
 } from "./types";
 
 const BASE = "http://127.0.0.1:8000/api";
@@ -194,11 +195,6 @@ export async function searchNews(
 }
 
 // ========== 聊天 API ==========
-
-export interface ChatMessage {
-  role: "user" | "assistant";
-  content: string;
-}
 
 export interface ChatResponse {
   content: string;
@@ -414,3 +410,6 @@ export async function reviewFactorCandidate(
   });
   return r.json();
 }
+
+// Re-export types for candidates.ts and chat.ts
+export type { FactorCandidate, CandidatesStats, ReviewResponse, ChatMessage };

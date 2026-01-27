@@ -79,7 +79,7 @@ def get_all_detail_ids():
             btn = driver.find_element(By.XPATH, "//div[contains(text(),'加载更多')]")
             btn.click()
             time.sleep(2)
-        except:
+        except Exception:
             pass
 
         if new_count == 0:

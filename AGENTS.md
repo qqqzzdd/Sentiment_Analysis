@@ -6,8 +6,8 @@ This document provides comprehensive guidelines for software engineering tasks i
 
 This is a full-stack sentiment analysis application for Chinese bond market news:
 - **Backend**: Python/FastAPI with SQLite database, FAISS vector search, and DeepSeek AI integration
-- **Frontend**: TypeScript/Vue.js with Vite, Chart.js for visualizations
-- **Data Processing**: News sentiment analysis, yield curve analysis, similarity search
+- **Frontend**: TypeScript/Vite with Chart.js for visualizations
+- **Data Processing**: News sentiment analysis, yield curve analysis, similarity search, factor analysis
 
 ## Build, Lint, and Test Commands
 
@@ -21,7 +21,7 @@ uvicorn main:app --reload
 uvicorn main:app --host 0.0.0.0 --port 8000
 
 # Database operations
-python init_yield_db.py  # Initialize yield database (if needed)
+python backend/yield/yield_pipeline.py  # Initialize/process yield database
 
 # Linting and formatting
 ruff check .                    # Lint Python code
@@ -50,8 +50,13 @@ npx tsc --noEmit              # Type check TypeScript
 ### Testing
 
 ```bash
-# Run specific test
-python test_analyze.py         # Test news analysis functionality
+# Run specific module tests
+python backend/analysis/analyzer_runner.py     # Test analysis runner
+python backend/factor_candidate_pool.py        # Test factor candidate pool
+python backend/analysis/generate_report.py     # Test report generation
+python backend/pipline.py                       # Test data pipeline
+python backend/spider.py                        # Test web scraping
+python backend/yield/yield_pipeline.py          # Test yield processing
 
 # Run all tests (if pytest configured)
 pytest                        # Run test suite
@@ -72,6 +77,22 @@ pytest --cov=backend/         # Generate coverage report
 # Manual startup
 # Terminal 1: uvicorn main:app --reload
 # Terminal 2: cd frontend && npm run dev
+```
+
+### Data Processing Commands
+
+```bash
+# Process and initialize yield curve data
+python backend/yield/yield_pipeline.py
+
+# Run data pipeline for news processing
+python backend/pipline.py
+
+# Run web scraping for news collection
+python backend/spider.py
+
+# Generate analysis reports
+python backend/analysis/generate_report.py
 ```
 
 ## Code Style Guidelines
@@ -157,17 +178,128 @@ def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
     """
 ```
 
+#### Type Hints
+```python
+from typing import Dict, List, Optional, Tuple
+
+def get_news_by_id(news_id: int) -> Optional[Dict]:
+    """Function with proper type hints."""
+
+def process_data(data: List[Dict[str, str]]) -> Tuple[bool, str]:
+    """Return tuple with status and message."""
+```
+
+#### Error Handling
+```python
+try:
+    result = risky_operation()
+except ValueError as e:
+    logger.error(f"Invalid value: {e}")
+    return {"error": f"Validation failed: {str(e)}"}
+except Exception as e:
+    logger.error(f"Unexpected error: {e}")
+    return {"error": "Internal server error"}
+```
+
+#### Database Operations
+```python
+def get_db():
+    """Get database connection with proper context management."""
+    return sqlite3.connect(DB_PATH)
+
+def query_news(news_id: int):
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM news WHERE id = ?", (news_id,))
+        return cur.fetchone()
+    finally:
+        conn.close()
+```
+
+#### Docstrings
+```python
+def analyze_bond_yield(news_id: int, period: str = "10年") -> dict:
+    """
+    Analyze news impact on bond yields.
+
+    Args:
+        news_id: News article ID
+        period: Bond maturity period (e.g., "10年")
+
+    Returns:
+        Analysis result dictionary with direction, horizon, factors, etc.
+    """
+```
+
 ### TypeScript Frontend
 
 #### Imports
 ```typescript
-// React/Vue imports
+// Standard imports
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 
 // Local imports
 import type { NewsItem, Factor } from './types'
 import { api } from './api'
+```
+
+#### Naming Conventions
+- **Variables/Functions**: `camelCase` (e.g., `fetchNews`, `newsData`)
+- **Components**: `PascalCase` (e.g., `NewsCard`, `YieldChart`)
+- **Types/Interfaces**: `PascalCase` (e.g., `NewsItem`, `Factor`)
+- **Files**: `camelCase.ts` (e.g., `api.ts`, `types.ts`)
+
+#### Type Definitions
+```typescript
+// Interface definitions
+export interface NewsItem {
+  id: number
+  title: string
+  content: string
+  direction?: 'positive' | 'negative' | 'neutral'
+  factors?: Factor[]
+}
+
+// Type aliases
+export type YieldPoint = {
+  date: string
+  value: number
+}
+
+// Union types
+export type Direction = 'positive' | 'negative' | 'neutral'
+```
+
+#### Error Handling
+```typescript
+async function fetchNews(newsId: number): Promise<NewsItem> {
+  try {
+    const response = await api.get(`/api/news/${newsId}`)
+    return response.data
+  } catch (error) {
+    console.error('Failed to fetch news:', error)
+    throw new Error('Unable to load news data')
+  }
+}
+```
+
+#### Async/Await Patterns
+```typescript
+// API calls with proper error handling
+const fetchNewsData = async (date: string) => {
+  loading.value = true
+  try {
+    const response = await api.get(`/api/news?date=${date}`)
+    newsData.value = response.data
+  } catch (error) {
+    console.error('API Error:', error)
+    // Handle error appropriately
+  } finally {
+    loading.value = false
+  }
+}
 ```
 
 #### Naming Conventions

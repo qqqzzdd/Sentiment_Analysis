@@ -540,12 +540,13 @@ def analyze_news(news_id: int, period: str = Query("10年")):
 
         # 转换numpy类型为Python原生类型，确保JSON序列化成功
         from backend.analysis.analyzer_runner import convert_numpy_types
+
         serializable_analysis = convert_numpy_types(analysis_result)
 
         return {
             "success": True,
             "message": "分析完成",
-            "analysis": serializable_analysis
+            "analysis": serializable_analysis,
         }
 
     except Exception as e:

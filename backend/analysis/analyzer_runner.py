@@ -72,6 +72,7 @@ def convert_numpy_types(obj):
     else:
         return obj
 
+
 def save_analysis_result(conn, news_id: int, analysis: dict):
     """保存分析结果到数据库，集成相似度检查和候选池管理"""
     cur = conn.cursor()

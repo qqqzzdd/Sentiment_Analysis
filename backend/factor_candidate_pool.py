@@ -189,10 +189,15 @@ class FactorCandidatePool:
                 "results": [asdict(r) for r in similarity_results],
                 "recommendation": recommendation,
             },
-            ai_recommendation=json.dumps({
-                **recommendation,
-                'best_match': asdict(recommendation['best_match']) if recommendation['best_match'] else None
-            }, ensure_ascii=False),
+            ai_recommendation=json.dumps(
+                {
+                    **recommendation,
+                    "best_match": asdict(recommendation["best_match"])
+                    if recommendation["best_match"]
+                    else None,
+                },
+                ensure_ascii=False,
+            ),
             status="pending",
         )
 

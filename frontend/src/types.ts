@@ -124,6 +124,22 @@ export interface NewsCard {
   horizon?: string;
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatResponse {
+  content: string;
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
+  error?: string;
+  tool_result?: ToolResultPayload;
+}
+
 export interface ToolResultPayload {
   news?: NewsCard[];
 }

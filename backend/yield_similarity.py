@@ -421,7 +421,7 @@ def find_similar_events_vectorized(
                 feature_vectors.append(vec)
                 norms.append(norm)
                 window_info.append((start_date, end_date))
-        except:
+        except Exception:
             continue
 
     if not feature_vectors:

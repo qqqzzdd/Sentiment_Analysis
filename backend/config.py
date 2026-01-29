@@ -53,7 +53,7 @@ ANALYSIS_MODELS = {
 }
 
 # ========== 因子定义 ==========
-# 预定义的因子列表，AI 分析时只能从此列表中提取因子
+# 预定义的因子列表，AI 分析时优先从此列表中提取因子
 # 结构: {category: {subcategory: [(code, name, type), ...]}}
 # type: "quantitative" 量化因子, "conceptual" 概念因子
 
@@ -240,7 +240,7 @@ FACTOR_DEFINITIONS = {
             ("USD_INDEX", "美元指数", "quantitative"),
             ("CN_US_SPREAD", "中外利差", "quantitative"),
             # Conceptual
-            ("FED_RATE_EXPECTATION", "美联储议息预期", "conceptual"),
+            ("FED_RATE_EXPECTATION", "美联储议息", "conceptual"),
             ("GLOBAL_LIQUIDITY_TRANSMISSION", "全球流动性传导", "conceptual"),
             ("OVERSEAS_INFLATION_CONCERN", "海外通胀担忧", "conceptual"),
         ],

@@ -10,7 +10,7 @@ export function renderYieldChart(
   const labels = data.map((d) => d.date);
   const values = data.map((d) => d.value);
 
-  return new Chart(el, {
+return new Chart(el, {
     type: "line",
     data: {
       labels,
@@ -31,6 +31,40 @@ export function renderYieldChart(
         if (!elements.length) return;
         const index = elements[0].index;
         onClickDate(labels[index]);
+      },
+      plugins: {
+        legend: {
+          labels: {
+            color: "#ffffff",
+          },
+        },
+        tooltip: {
+          backgroundColor: "#2d2d2d",
+          titleColor: "#ffffff",
+          bodyColor: "#ffffff",
+          borderColor: "#404040",
+          borderWidth: 1,
+        },
+      },
+      scales: {
+        x: {
+          grid: {
+            color: "#404040",
+            borderColor: "#666666",
+          },
+          ticks: {
+            color: "#cccccc",
+          },
+        },
+        y: {
+          grid: {
+            color: "#404040",
+            borderColor: "#666666",
+          },
+          ticks: {
+            color: "#cccccc",
+          },
+        },
       },
     },
   });
@@ -82,7 +116,7 @@ export function renderNewsYieldChart(
     });
   }
 
-  return new Chart(el, {
+return new Chart(el, {
     type: "line",
     data: {
       labels,
@@ -95,8 +129,16 @@ export function renderNewsYieldChart(
         legend: {
           display: true,
           position: "top",
+          labels: {
+            color: "#ffffff",
+          },
         },
         tooltip: {
+          backgroundColor: "#2d2d2d",
+          titleColor: "#ffffff",
+          bodyColor: "#ffffff",
+          borderColor: "#404040",
+          borderWidth: 1,
           callbacks: {
             label: (context: any) => {
               if (context.datasetIndex === 0) {
@@ -113,12 +155,28 @@ export function renderNewsYieldChart(
           title: {
             display: true,
             text: "收益率 (%)",
+            color: "#ffffff",
+          },
+          grid: {
+            color: "#404040",
+            borderColor: "#666666",
+          },
+          ticks: {
+            color: "#cccccc",
           },
         },
         x: {
           title: {
             display: true,
             text: "日期",
+            color: "#ffffff",
+          },
+          grid: {
+            color: "#404040",
+            borderColor: "#666666",
+          },
+          ticks: {
+            color: "#cccccc",
           },
         },
       },
